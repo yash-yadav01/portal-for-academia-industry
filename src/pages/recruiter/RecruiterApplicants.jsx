@@ -11,7 +11,7 @@ import { calculateSkillMatch } from '../../utils/skillMatching';
 import CandidateCard from '../../components/CandidateCard';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
-import { Users, Filter, Sparkles, UserCheck } from 'lucide-react';
+import { Users, Sparkles, AlertCircle } from 'lucide-react';
 
 export default function RecruiterApplicants() {
   const { currentUser } = useAuth();
@@ -21,6 +21,7 @@ export default function RecruiterApplicants() {
   const [applications, setApplications] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   // Filters
   const [selectedOppId, setSelectedOppId] = useState('all');
@@ -49,6 +50,7 @@ export default function RecruiterApplicants() {
         }
       } catch (err) {
         console.error(err);
+        setError('Could not load applicant data. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -57,6 +59,7 @@ export default function RecruiterApplicants() {
   }, [currentUser, location.search]);
 
   const handleStatusChange = async (appId, newStatus) => {
+    setError('');
     try {
       const updated = await updateApplicationStatus(appId, newStatus);
       if (updated) {
@@ -64,6 +67,7 @@ export default function RecruiterApplicants() {
       }
     } catch (err) {
       console.error('Error updating status:', err);
+      setError(err?.message || 'Failed to update applicant status. Please try again.');
     }
   };
 
@@ -130,6 +134,12 @@ export default function RecruiterApplicants() {
           Review candidate submissions ranked dynamically by competency compatibility against vacancy requirements.
         </p>
       </div>
+
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
 
       {/* Control Toolbar */}
       <div className="card" style={{ marginBottom: '24px', padding: '16px' }}>

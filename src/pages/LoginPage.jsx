@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../contexts/ThemeContext';
-import { ROLES } from '../constants';
+import { ROLES, DEPARTMENTS } from '../constants';
 import { isFirebaseConfigured } from '../services/firebase';
+import { getReadableAuthError } from '../services/firebaseAuth';
 import {
   GraduationCap,
   Briefcase,
@@ -12,10 +12,12 @@ import {
   Sparkles,
   Info,
   ShieldCheck,
-  Zap,
-  ArrowRight,
+  Eye,
+  EyeOff,
+  LogIn,
+  UserPlus,
   Lock,
-  Cpu,
+  LogOut,
 } from 'lucide-react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import BackgroundEffects from '../components/BackgroundEffects';
@@ -23,72 +25,281 @@ import HeroEcosystem3D from '../components/HeroEcosystem3D';
 import TiltCard from '../components/TiltCard';
 import ThemeToggle from '../components/ThemeToggle';
 
+const ROLE_OPTIONS = [
+  {
+    id: ROLES.STUDENT,
+    label: 'Student',
+    icon: GraduationCap,
+    color: 'var(--primary)',
+    bg: 'var(--primary-light)',
+  },
+  {
+    id: ROLES.RECRUITER,
+    label: 'Recruiter',
+    icon: Briefcase,
+    color: 'var(--purple)',
+    bg: 'var(--purple-light)',
+  },
+  {
+    id: ROLES.INSTITUTION_ADMIN,
+    label: 'Institute Admin',
+    icon: Building2,
+    color: 'var(--success)',
+    bg: 'var(--success-light)',
+  },
+];
+
+function getDashboardPath(role) {
+  if (role === ROLES.STUDENT) return '/student/dashboard';
+  if (role === ROLES.RECRUITER) return '/recruiter/dashboard';
+  if (role === ROLES.INSTITUTION_ADMIN) return '/institution/dashboard';
+  return '/';
+}
+
 export default function LoginPage() {
   const {
     loginWithGoogle,
-    loginAsGuest,
+    loginWithEmail,
+    registerWithEmail,
+    sendPasswordReset,
     assignRole,
+    logout,
     currentUser,
+    userRole,
+    isAuthenticated,
     needsRoleSelection,
     loading,
   } = useAuth();
-  const { isDark } = useTheme();
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const navigate = useNavigate();
 
-  const handleRoleSelection = async (selectedRole) => {
-    setIsSubmitting(true);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [selectedRole, setSelectedRole] = useState(ROLES.STUDENT);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Google first-time Institute Admin verification panel
+  const [showGoogleAdminVerify, setShowGoogleAdminVerify] = useState(false);
+  const [googleAdminData, setGoogleAdminData] = useState({
+    institutionName: '',
+    university: '',
+    location: '',
+    authorizationCode: '',
+  });
+
+  // Form state for Sign In & Registration
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    // Student fields
+    collegeName: '',
+    university: '',
+    degree: 'B.Tech',
+    branch: DEPARTMENTS[0],
+    graduationYear: '2026',
+    location: '',
+    // Recruiter fields
+    companyName: '',
+    industry: 'Software & Technology',
+    website: '',
+    // Institute Admin fields
+    institutionName: '',
+    institutionCode: '',
+    authorizationCode: '',
+  });
+
+  // Sync optional ?role= query param from LandingPage
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const queryRole = params.get('role');
+    if (queryRole && Object.values(ROLES).includes(queryRole)) {
+      setSelectedRole(queryRole);
+    }
+  }, [location.search]);
+
+  // Redirect already-authenticated users to their assigned dashboard
+  useEffect(() => {
+    if (!loading && isAuthenticated && userRole && !needsRoleSelection) {
+      navigate(getDashboardPath(userRole), { replace: true });
+    }
+  }, [loading, isAuthenticated, userRole, needsRoleSelection, navigate]);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (error) setError('');
+    if (resetMessage) setResetMessage('');
+  };
+
+  const handleModeSwitch = (mode) => {
+    setAuthMode(mode);
     setError('');
+    setResetMessage('');
+  };
+
+  const handleRoleTabClick = (role) => {
+    setSelectedRole(role);
+    setError('');
+    setResetMessage('');
+  };
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setResetMessage('');
+    const trimmedEmail = formData.email.trim();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
+      setError('Enter your registered email address above, then click "Forgot password?" to receive a reset link.');
+      return;
+    }
+
+    setIsSendingReset(true);
     try {
-      await assignRole(selectedRole);
-      if (selectedRole === ROLES.STUDENT) navigate('/student/dashboard');
-      else if (selectedRole === ROLES.RECRUITER) navigate('/recruiter/dashboard');
-      else if (selectedRole === ROLES.INSTITUTION_ADMIN) navigate('/institution/dashboard');
+      await sendPasswordReset(trimmedEmail);
+      setResetMessage(`Password reset email sent to ${trimmedEmail.toLowerCase()}. Check your inbox (and spam folder), then sign in with your new password.`);
     } catch (err) {
-      setError(err.message || 'Failed to select role.');
+      setError(getReadableAuthError(err));
+    } finally {
+      setIsSendingReset(false);
+    }
+  };
+
+  const validateForm = () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!formData.email.trim()) {
+      return 'Email address is required.';
+    }
+    if (!emailRegex.test(formData.email.trim())) {
+      return 'Invalid email address format. Please enter a valid email.';
+    }
+    if (!formData.password) {
+      return 'Password is required.';
+    }
+
+    if (authMode === 'register') {
+      if (!formData.name.trim()) {
+        return 'Full name is required.';
+      }
+      if (formData.password.length < 6) {
+        return 'Weak password: Password must be at least 6 characters long.';
+      }
+      if (formData.password !== formData.confirmPassword) {
+        return 'Passwords do not match. Please confirm your password.';
+      }
+
+      if (selectedRole === ROLES.STUDENT) {
+        if (!formData.collegeName.trim()) {
+          return 'College / Institution name is required for student registration.';
+        }
+      } else if (selectedRole === ROLES.RECRUITER) {
+        if (!formData.companyName.trim()) {
+          return 'Company / Organization name is required for recruiter registration.';
+        }
+        if (!formData.industry.trim()) {
+          return 'Industry sector is required for recruiter registration.';
+        }
+      } else if (selectedRole === ROLES.INSTITUTION_ADMIN) {
+        if (!formData.institutionName.trim()) {
+          return 'Institution name is required for Institute Admin registration.';
+        }
+        if (!formData.location.trim()) {
+          return 'Institution city/location is required.';
+        }
+      }
+    }
+
+    return null;
+  };
+
+  const handleCredentialsSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setResetMessage('');
+
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (authMode === 'login') {
+        const result = await loginWithEmail({
+          email: formData.email,
+          password: formData.password,
+          expectedRole: selectedRole,
+        });
+        if (result?.role) {
+          navigate(getDashboardPath(result.role), { replace: true });
+        }
+      } else {
+        const result = await registerWithEmail({
+          role: selectedRole,
+          formData,
+        });
+        if (result?.role) {
+          navigate(getDashboardPath(result.role), { replace: true });
+        }
+      }
+    } catch (err) {
+      setError(getReadableAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  // Existing Google Sign-In flow preserved
   const handleGoogleLogin = async () => {
     setIsSubmitting(true);
     setError('');
     try {
       const user = await loginWithGoogle();
-      if (user.role) {
-        if (user.role === ROLES.STUDENT) navigate('/student/dashboard');
-        else if (user.role === ROLES.RECRUITER) navigate('/recruiter/dashboard');
-        else if (user.role === ROLES.INSTITUTION_ADMIN) navigate('/institution/dashboard');
+      if (user?.role) {
+        navigate(getDashboardPath(user.role), { replace: true });
       }
     } catch (err) {
-      setError(err.message || 'Google authentication failed.');
+      setError(getReadableAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleGuestLogin = async (role) => {
+  // First-time Google user role assignment
+  const handleRoleSelection = async (role, extraData = {}) => {
     setIsSubmitting(true);
     setError('');
     try {
-      await loginAsGuest(role);
-      if (role === ROLES.STUDENT) navigate('/student/dashboard');
-      else if (role === ROLES.RECRUITER) navigate('/recruiter/dashboard');
-      else if (role === ROLES.INSTITUTION_ADMIN) navigate('/institution/dashboard');
+      await assignRole(role, extraData);
+      navigate(getDashboardPath(role), { replace: true });
     } catch (err) {
-      setError(err.message || 'Guest login failed.');
+      setError(getReadableAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleGoogleAdminSubmit = async (e) => {
+    e.preventDefault();
+    if (!googleAdminData.institutionName.trim()) {
+      setError('Institution name is required.');
+      return;
+    }
+    await handleRoleSelection(ROLES.INSTITUTION_ADMIN, googleAdminData);
+  };
+
   if (loading || isSubmitting) {
-    return <LoadingSpinner text="Authenticating Credentials & Telemetry..." />;
+    return <LoadingSpinner text="Authenticating Credentials & Role Permissions..." />;
   }
 
-  // If user signed in with Google for the first time and needs to pick a role
+  // First-time Google Sign-In user role assignment screen
   if (needsRoleSelection) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', backgroundColor: 'var(--bg-cosmos)', position: 'relative' }}>
@@ -113,65 +324,154 @@ export default function LoginPage() {
             }}>
               <ShieldCheck size={28} />
             </div>
-            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: 'var(--text-main)' }}>Select Your Platform Persona</h2>
+            <h2 style={{ fontSize: '1.6rem', marginBottom: '8px', color: 'var(--text-main)' }}>Complete Account Setup</h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '24px' }}>
-              Welcome, <strong style={{ color: 'var(--text-main)' }}>{currentUser?.name || currentUser?.displayName || 'User'}</strong>! Assign your role to initiate tailored telemetry and data views.
+              Welcome, <strong style={{ color: 'var(--text-main)' }}>{currentUser?.name || currentUser?.displayName || currentUser?.email}</strong>! Select your role to initialize your dashboard.
             </p>
 
             {error && (
-              <div style={{ padding: '12px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: '8px', fontSize: '0.85rem', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={16} /> {error}
+              <div style={{ padding: '12px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: '8px', fontSize: '0.85rem', marginBottom: '18px', display: 'flex', alignItems: 'flex-start', gap: '8px', textAlign: 'left' }}>
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <button
-                onClick={() => handleRoleSelection(ROLES.STUDENT)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
-              >
-                <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
-                  <GraduationCap size={22} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Student</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Build skills, find internships & get placed</div>
-                </div>
-              </button>
+            {!showGoogleAdminVerify ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <button
+                  onClick={() => handleRoleSelection(ROLES.STUDENT)}
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
+                    <GraduationCap size={22} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Student</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Build skills, find internships & get placed</div>
+                  </div>
+                </button>
 
-              <button
-                onClick={() => handleRoleSelection(ROLES.RECRUITER)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
-              >
-                <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--purple-light)', color: 'var(--purple)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
-                  <Briefcase size={22} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Recruiter / Industry</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Post job opportunities & discover matched candidates</div>
-                </div>
-              </button>
+                <button
+                  onClick={() => handleRoleSelection(ROLES.RECRUITER)}
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--purple-light)', color: 'var(--purple)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
+                    <Briefcase size={22} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Recruiter / Industry</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Post job opportunities & discover matched candidates</div>
+                  </div>
+                </button>
 
-              <button
-                onClick={() => handleRoleSelection(ROLES.INSTITUTION_ADMIN)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
-              >
-                <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--success-light)', color: 'var(--success)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
-                  <Building2 size={22} />
+                <button
+                  onClick={() => {
+                    setError('');
+                    setShowGoogleAdminVerify(true);
+                  }}
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'var(--success-light)', color: 'var(--success)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
+                    <Building2 size={22} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Institute Admin (Authorized Only)</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Requires pre-approved institutional email</div>
+                  </div>
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleGoogleAdminSubmit} style={{ textAlign: 'left' }}>
+                <div style={{ padding: '10px 12px', backgroundColor: 'var(--bg-glass)', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '14px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                  <Lock size={15} style={{ color: 'var(--success)', flexShrink: 0, marginTop: '2px' }} />
+                  <span>
+                    Verifying institutional authorization for <strong>{currentUser?.email}</strong>. Only pre-approved admin emails in <code>authorizedAdmins</code> are permitted.
+                  </span>
                 </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Academic Institution</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Monitor student employability & curriculum gaps</div>
+
+                <div className="form-group">
+                  <label className="form-label">Institution Name *</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. National Institute of Technology"
+                    value={googleAdminData.institutionName}
+                    onChange={(e) => setGoogleAdminData(prev => ({ ...prev, institutionName: e.target.value }))}
+                    required
+                  />
                 </div>
-              </button>
-            </div>
+
+                <div className="grid-2">
+                  <div className="form-group">
+                    <label className="form-label">Affiliated University</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Autonomous / State Univ"
+                      value={googleAdminData.university}
+                      onChange={(e) => setGoogleAdminData(prev => ({ ...prev, university: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Location</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="City, State"
+                      value={googleAdminData.location}
+                      onChange={(e) => setGoogleAdminData(prev => ({ ...prev, location: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Institution Authorization Code (if issued)</label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    placeholder="Enter authorization code"
+                    value={googleAdminData.authorizationCode}
+                    onChange={(e) => setGoogleAdminData(prev => ({ ...prev, authorizationCode: e.target.value }))}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      setShowGoogleAdminVerify(false);
+                      setError('');
+                    }}
+                  >
+                    Back
+                  </button>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+                    Verify & Continue
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <button
+              type="button"
+              onClick={logout}
+              className="btn btn-secondary btn-sm"
+              style={{ marginTop: '18px', color: 'var(--danger)' }}
+            >
+              <LogOut size={14} /> Sign Out & Use Another Account
+            </button>
           </div>
         </TiltCard>
       </div>
     );
   }
+
+  const activeRoleMeta = ROLE_OPTIONS.find(r => r.id === selectedRole) || ROLE_OPTIONS[0];
 
   return (
     <div style={{
@@ -195,10 +495,10 @@ export default function LoginPage() {
 
       {/* Spatial Dual-Panel Container */}
       <div style={{
-        maxWidth: '1100px',
+        maxWidth: '1120px',
         width: '100%',
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
         gap: 'clamp(16px, 3vw, 32px)',
         alignItems: 'center',
         zIndex: 1,
@@ -267,16 +567,16 @@ export default function LoginPage() {
         </div>
 
         {/* Right Side: Cyber-Glass Authentication Cockpit */}
-        <TiltCard maxTilt={5} scale={1.008} glare={true}>
+        <TiltCard maxTilt={4} scale={1.005} glare={true}>
           <div className="card" style={{
-            padding: 'clamp(22px, 3.5vw, 36px) clamp(16px, 3.5vw, 32px)',
+            padding: 'clamp(20px, 3vw, 32px) clamp(16px, 3vw, 28px)',
             border: '1px solid var(--border-glow)',
             boxShadow: 'var(--shadow-lg)'
           }}>
-            <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+            <div style={{ textAlign: 'center', marginBottom: '18px' }}>
               <div style={{
-                width: '50px',
-                height: '50px',
+                width: '48px',
+                height: '48px',
                 borderRadius: '12px',
                 background: 'var(--primary-gradient)',
                 display: 'flex',
@@ -284,34 +584,68 @@ export default function LoginPage() {
                 justifyContent: 'center',
                 color: 'var(--btn-primary-text, #060709)',
                 fontWeight: 800,
-                fontSize: '1.4rem',
-                margin: '0 auto 14px',
+                fontSize: '1.35rem',
+                margin: '0 auto 12px',
                 boxShadow: '0 0 20px var(--primary-glow)',
                 border: '1px solid rgba(255, 255, 255, 0.4)'
               }}>
                 S
               </div>
-              <h2 style={{ fontSize: '1.5rem', marginBottom: '6px', color: 'var(--text-main)' }}>Welcome to Portal Hub</h2>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                Sign in to access your role-specific collaboration cockpit
+              <h2 style={{ fontSize: '1.45rem', marginBottom: '4px', color: 'var(--text-main)' }}>
+                {authMode === 'login' ? 'Sign In to Portal Hub' : 'Create Verified Account'}
+              </h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                {authMode === 'login'
+                  ? 'Authenticate with your registered credentials or Google Workspace'
+                  : `Register as ${activeRoleMeta.label} to access your role-specific dashboard`}
               </p>
             </div>
 
             {error && (
-              <div style={{ padding: '12px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: '8px', fontSize: '0.85rem', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={16} /> {error}
+              <div role="alert" style={{
+                padding: '11px 13px',
+                backgroundColor: 'var(--danger-light)',
+                color: 'var(--danger)',
+                border: '1px solid var(--danger-glow)',
+                borderRadius: '8px',
+                fontSize: '0.83rem',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px'
+              }}>
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{error}</span>
               </div>
             )}
 
-            {/* Google Authentication Button */}
+            {resetMessage && (
+              <div role="status" style={{
+                padding: '11px 13px',
+                backgroundColor: 'var(--success-light)',
+                color: 'var(--success)',
+                border: '1px solid var(--success-glow)',
+                borderRadius: '8px',
+                fontSize: '0.83rem',
+                marginBottom: '16px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px'
+              }}>
+                <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{resetMessage}</span>
+              </div>
+            )}
+
+            {/* Preserved Google Authentication Button */}
             <button
+              type="button"
               onClick={handleGoogleLogin}
               className="btn btn-secondary"
               style={{
                 width: '100%',
-                padding: '13px',
-                fontSize: '0.92rem',
-                marginBottom: '20px',
+                padding: '12px',
+                fontSize: '0.9rem',
                 borderRadius: '12px',
                 border: '1px solid var(--border-color)'
               }}
@@ -325,48 +659,452 @@ export default function LoginPage() {
               Continue with Google Workspace
             </button>
 
-            <div style={{ display: 'flex', alignItems: 'center', margin: '22px 0', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', margin: '18px 0', gap: '12px' }}>
               <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>
-                Instant Guest Evaluation Personas
+                Or Continue With Email
               </span>
               <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
             </div>
 
-            {/* Autonomous / Guest Sign-in Options */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* Mode Switcher: Sign In vs Create Account */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px',
+              padding: '4px',
+              borderRadius: '10px',
+              backgroundColor: 'var(--bg-subtle)',
+              border: '1px solid var(--border-color)',
+              marginBottom: '14px'
+            }}>
               <button
-                onClick={() => handleGuestLogin(ROLES.STUDENT)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '11px 16px', borderRadius: '10px' }}
+                type="button"
+                onClick={() => handleModeSwitch('login')}
+                className={`btn btn-sm ${authMode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
               >
-                <GraduationCap size={18} style={{ color: 'var(--primary)' }} />
-                <span>Login as Demo Student</span>
+                <LogIn size={15} /> Sign In
               </button>
-
               <button
-                onClick={() => handleGuestLogin(ROLES.RECRUITER)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '11px 16px', borderRadius: '10px' }}
+                type="button"
+                onClick={() => handleModeSwitch('register')}
+                className={`btn btn-sm ${authMode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
               >
-                <Briefcase size={18} style={{ color: 'var(--purple)' }} />
-                <span>Login as Demo Recruiter</span>
-              </button>
-
-              <button
-                onClick={() => handleGuestLogin(ROLES.INSTITUTION_ADMIN)}
-                className="btn btn-secondary"
-                style={{ justifyContent: 'flex-start', padding: '11px 16px', borderRadius: '10px' }}
-              >
-                <Building2 size={18} style={{ color: 'var(--success)' }} />
-                <span>Login as Demo Academia Admin</span>
+                <UserPlus size={15} /> Register
               </button>
             </div>
 
+            {/* 3 Role Options */}
+            <div style={{ marginBottom: '16px' }}>
+              <label className="form-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                Select Role
+              </label>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
+                gap: '8px'
+              }}>
+                {ROLE_OPTIONS.map((roleOpt) => {
+                  const Icon = roleOpt.icon;
+                  const isActive = selectedRole === roleOpt.id;
+                  return (
+                    <button
+                      key={roleOpt.id}
+                      type="button"
+                      onClick={() => handleRoleTabClick(roleOpt.id)}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '5px',
+                        padding: '10px 8px',
+                        borderRadius: '10px',
+                        cursor: 'pointer',
+                        backgroundColor: isActive ? roleOpt.bg : 'var(--bg-glass)',
+                        border: isActive ? `1.5px solid ${roleOpt.color}` : '1px solid var(--border-color)',
+                        color: isActive ? 'var(--text-main)' : 'var(--text-muted)',
+                        fontWeight: isActive ? 700 : 500,
+                        fontSize: '0.78rem',
+                        transition: 'all 0.2s ease',
+                        boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
+                      }}
+                    >
+                      <Icon size={17} style={{ color: roleOpt.color }} />
+                      <span>{roleOpt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Real Credentials Form */}
+            <form onSubmit={handleCredentialsSubmit} noValidate>
+              {authMode === 'register' && (
+                <div className="form-group" style={{ marginBottom: '12px' }}>
+                  <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '5px' }}>
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    className="form-input"
+                    placeholder={
+                      selectedRole === ROLES.INSTITUTION_ADMIN
+                        ? 'e.g. Dr. Sunita Rao'
+                        : selectedRole === ROLES.RECRUITER
+                        ? 'e.g. Vikram Malhotra'
+                        : 'e.g. Aarav Sharma'
+                    }
+                    value={formData.name}
+                    onChange={handleInputChange}
+                    required
+                  />
+                </div>
+              )}
+
+              <div className="form-group" style={{ marginBottom: '12px' }}>
+                <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '5px' }}>
+                  {selectedRole === ROLES.STUDENT ? 'Email Address *' : 'Official Email Address *'}
+                </label>
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  className="form-input"
+                  placeholder={
+                    selectedRole === ROLES.STUDENT
+                      ? 'student@college.edu.in'
+                      : selectedRole === ROLES.RECRUITER
+                      ? 'recruiter@company.com'
+                      : 'placement@institution.ac.in'
+                  }
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: authMode === 'register' ? '12px' : '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                  <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: 0 }}>
+                    Password *
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      disabled={isSendingReset}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        color: 'var(--primary)',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        cursor: isSendingReset ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {isSendingReset ? 'Sending reset...' : 'Forgot password?'}
+                    </button>
+                  )}
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                    className="form-input"
+                    style={{ paddingRight: '40px' }}
+                    placeholder={authMode === 'register' ? 'Minimum 6 characters' : 'Enter your password'}
+                    value={formData.password}
+                    onChange={handleInputChange}
+                    required
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(prev => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '10px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              {authMode === 'register' && (
+                <>
+                  <div className="form-group" style={{ marginBottom: '12px' }}>
+                    <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '5px' }}>
+                      Confirm Password *
+                    </label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="confirmPassword"
+                      autoComplete="new-password"
+                      className="form-input"
+                      placeholder="Re-enter your password"
+                      value={formData.confirmPassword}
+                      onChange={handleInputChange}
+                      required
+                    />
+                  </div>
+
+                  {/* STUDENT REGISTRATION FIELDS */}
+                  {selectedRole === ROLES.STUDENT && (
+                    <div style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-glass)',
+                      border: '1px solid var(--border-color)',
+                      marginBottom: '14px'
+                    }}>
+                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>
+                          College / Institution Name *
+                        </label>
+                        <input
+                          type="text"
+                          name="collegeName"
+                          className="form-input"
+                          placeholder="e.g. National Institute of Technology, Delhi"
+                          value={formData.collegeName}
+                          onChange={handleInputChange}
+                          required
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Degree</label>
+                          <select name="degree" className="form-select" value={formData.degree} onChange={handleInputChange}>
+                            <option value="B.Tech">B.Tech / B.E.</option>
+                            <option value="M.Tech">M.Tech / M.E.</option>
+                            <option value="BCA">BCA</option>
+                            <option value="MCA">MCA</option>
+                            <option value="B.Sc">B.Sc CS / IT</option>
+                          </select>
+                        </div>
+
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Graduation Year</label>
+                          <select name="graduationYear" className="form-select" value={formData.graduationYear} onChange={handleInputChange}>
+                            <option value="2025">2025</option>
+                            <option value="2026">2026</option>
+                            <option value="2027">2027</option>
+                            <option value="2028">2028</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Branch / Specialization</label>
+                        <select name="branch" className="form-select" value={formData.branch} onChange={handleInputChange}>
+                          {DEPARTMENTS.map(dept => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* RECRUITER REGISTRATION FIELDS */}
+                  {selectedRole === ROLES.RECRUITER && (
+                    <div style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-glass)',
+                      border: '1px solid var(--border-color)',
+                      marginBottom: '14px'
+                    }}>
+                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>
+                          Company / Organization Name *
+                        </label>
+                        <input
+                          type="text"
+                          name="companyName"
+                          className="form-input"
+                          placeholder="e.g. NexGen Cloud Solutions"
+                          value={formData.companyName}
+                          onChange={handleInputChange}
+                          required
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Industry Sector *</label>
+                          <input
+                            type="text"
+                            name="industry"
+                            className="form-input"
+                            placeholder="e.g. Enterprise Software"
+                            value={formData.industry}
+                            onChange={handleInputChange}
+                            required
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Office Location</label>
+                          <input
+                            type="text"
+                            name="location"
+                            className="form-input"
+                            placeholder="e.g. Bengaluru, India"
+                            value={formData.location}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Company Website</label>
+                        <input
+                          type="url"
+                          name="website"
+                          className="form-input"
+                          placeholder="https://company.com"
+                          value={formData.website}
+                          onChange={handleInputChange}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* INSTITUTE ADMIN REGISTRATION FIELDS */}
+                  {selectedRole === ROLES.INSTITUTION_ADMIN && (
+                    <div style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-glass)',
+                      border: '1px solid var(--border-color)',
+                      marginBottom: '14px'
+                    }}>
+                      <div style={{
+                        display: 'flex',
+                        gap: '8px',
+                        alignItems: 'flex-start',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        backgroundColor: 'var(--success-light)',
+                        color: 'var(--success)',
+                        fontSize: '0.74rem',
+                        lineHeight: 1.4,
+                        marginBottom: '10px'
+                      }}>
+                        <Lock size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                        <span>
+                          <strong>Authorized Admin Registration:</strong> Your official email must be pre-approved in the Firestore <code>authorizedAdmins</code> allowlist.
+                        </span>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>
+                          Institution Name *
+                        </label>
+                        <input
+                          type="text"
+                          name="institutionName"
+                          className="form-input"
+                          placeholder="e.g. National Institute of Technology, Delhi"
+                          value={formData.institutionName}
+                          onChange={handleInputChange}
+                          required
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>University / Affiliation</label>
+                          <input
+                            type="text"
+                            name="university"
+                            className="form-input"
+                            placeholder="e.g. Autonomous / AICTE"
+                            value={formData.university}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Location *</label>
+                          <input
+                            type="text"
+                            name="location"
+                            className="form-input"
+                            placeholder="e.g. New Delhi, India"
+                            value={formData.location}
+                            onChange={handleInputChange}
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Institution Code</label>
+                          <input
+                            type="text"
+                            name="institutionCode"
+                            className="form-input"
+                            placeholder="e.g. AISHE / UDISE"
+                            value={formData.institutionCode}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Authorization Code</label>
+                          <input
+                            type="password"
+                            name="authorizationCode"
+                            className="form-input"
+                            placeholder="Admin invite code"
+                            value={formData.authorizationCode}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ width: '100%', padding: '12px', fontSize: '0.94rem', borderRadius: '12px' }}
+                disabled={isSubmitting}
+              >
+                {authMode === 'login' ? (
+                  <>
+                    <LogIn size={17} /> Sign In as {activeRoleMeta.label}
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={17} /> Create {activeRoleMeta.label} Account
+                  </>
+                )}
+              </button>
+            </form>
+
             {/* Config & Security Telemetry Notice */}
             <div style={{
-              marginTop: '24px',
-              padding: '12px 14px',
+              marginTop: '18px',
+              padding: '11px 13px',
               backgroundColor: 'var(--bg-glass)',
               borderRadius: '10px',
               border: '1px solid var(--border-color)',
@@ -377,9 +1115,9 @@ export default function LoginPage() {
               <Info size={16} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: '2px' }} />
               <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                 {isFirebaseConfigured ? (
-                  <span><strong style={{ color: 'var(--success)' }}>● Firebase Active:</strong> Connected to live Firebase Auth and Firestore database.</span>
+                  <span><strong style={{ color: 'var(--success)' }}>● Firebase Security Active:</strong> Real Firebase Authentication & Firestore role-based access control enabled.</span>
                 ) : (
-                  <span><strong style={{ color: 'var(--primary)' }}>● Autonomous Evaluation Active:</strong> Operates seamlessly with simulated live mock data for jury review.</span>
+                  <span><strong style={{ color: 'var(--danger)' }}>● Firebase Credentials Required:</strong> Configure <code>VITE_FIREBASE_*</code> in <code>.env</code> to enable account registration and login.</span>
                 )}
               </div>
             </div>

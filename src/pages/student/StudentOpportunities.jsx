@@ -37,6 +37,7 @@ export default function StudentOpportunities() {
   const [activeOpportunity, setActiveOpportunity] = useState(null);
   const [applying, setApplying] = useState(false);
   const [applyFeedback, setApplyFeedback] = useState(null);
+  const [pageError, setPageError] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -62,6 +63,7 @@ export default function StudentOpportunities() {
         }
       } catch (err) {
         console.error('Error loading opportunities:', err);
+        setPageError('Failed to load opportunities. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -79,10 +81,14 @@ export default function StudentOpportunities() {
         opportunityId: opp.id,
         recruiterId: opp.recruiterId,
       });
-      setApplications(prev => [...prev, newApp]);
+      setApplications(prev => (
+        prev.some(a => a.opportunityId === opp.id) ? prev : [...prev, newApp]
+      ));
       setApplyFeedback({
         type: 'success',
-        message: `Successfully applied to ${opp.title} at ${opp.companyName}! Application is now tracked in your dashboard.`,
+        message: newApp.alreadyApplied
+          ? `You have already applied to ${opp.title} at ${opp.companyName}.`
+          : `Successfully applied to ${opp.title} at ${opp.companyName}! Application is now tracked in your dashboard.`,
       });
     } catch (err) {
       setApplyFeedback({
@@ -96,6 +102,7 @@ export default function StudentOpportunities() {
 
   const handleToggleSave = async (oppId) => {
     if (!currentUser) return;
+    setPageError('');
     try {
       const isSavedNow = await toggleSaveOpportunity(currentUser.uid, oppId);
       if (isSavedNow) {
@@ -105,6 +112,7 @@ export default function StudentOpportunities() {
       }
     } catch (err) {
       console.error('Error toggling save:', err);
+      setPageError('Failed to update saved opportunity bookmark.');
     }
   };
 
@@ -155,6 +163,12 @@ export default function StudentOpportunities() {
           Discover industry opportunities mapped against your technical skill profile.
         </p>
       </div>
+
+      {pageError && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {pageError}
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <OpportunityFilters

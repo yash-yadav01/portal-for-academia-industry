@@ -18,6 +18,8 @@ import StudentSkills from '../pages/student/StudentSkills';
 import StudentOpportunities from '../pages/student/StudentOpportunities';
 import StudentApplications from '../pages/student/StudentApplications';
 import StudentSaved from '../pages/student/StudentSaved';
+import StudentAssessments from '../pages/student/StudentAssessments';
+import StudentPortfolio from '../pages/student/StudentPortfolio';
 
 // Recruiter Pages
 import RecruiterDashboard from '../pages/recruiter/RecruiterDashboard';
@@ -52,6 +54,8 @@ export default function AppRoutes() {
         <Route path="dashboard" element={<StudentDashboard />} />
         <Route path="profile" element={<StudentProfile />} />
         <Route path="skills" element={<StudentSkills />} />
+        <Route path="assessments" element={<StudentAssessments />} />
+        <Route path="portfolio" element={<StudentPortfolio />} />
         <Route path="opportunities" element={<StudentOpportunities />} />
         <Route path="applications" element={<StudentApplications />} />
         <Route path="saved" element={<StudentSaved />} />

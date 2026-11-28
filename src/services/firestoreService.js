@@ -10,9 +10,9 @@ import {
   addDoc,
   deleteDoc,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebase';
+import { auth, db, isFirebaseConfigured } from './firebase';
+import { isValidSafeUrl, sanitizeSafeUrl } from '../utils/urlValidation';
 import {
-  MOCK_USERS,
   MOCK_STUDENTS,
   MOCK_RECRUITERS,
   MOCK_INSTITUTIONS,
@@ -21,15 +21,16 @@ import {
   MOCK_SAVED,
 } from './mockData';
 
-// Local store keys for fallback persistence
+// Local store keys for non-auth development fallback when Firebase is not configured
 const LS_KEYS = {
-  USERS: 'sih_store_users',
   STUDENTS: 'sih_store_students',
   RECRUITERS: 'sih_store_recruiters',
   INSTITUTIONS: 'sih_store_institutions',
   OPPORTUNITIES: 'sih_store_opportunities',
   APPLICATIONS: 'sih_store_applications',
   SAVED: 'sih_store_saved',
+  ASSESSMENT_ATTEMPTS: 'sih_store_assessment_attempts',
+  PORTFOLIO_DOCS: 'sih_store_portfolio_docs',
 };
 
 function getLocalStore(key, initial) {
@@ -54,43 +55,78 @@ function setLocalStore(key, value) {
 // -------------------------------------------------------------
 
 export async function getUserProfile(uid) {
-  if (isFirebaseConfigured && db) {
-    try {
-      const userRef = doc(db, 'users', uid);
-      const snap = await getDoc(userRef);
-      return snap.exists() ? snap.data() : null;
-    } catch (e) {
-      console.warn('[Firestore] getUserProfile error:', e);
-    }
+  if (!isFirebaseConfigured || !db || !uid) {
+    return null;
   }
-  const users = getLocalStore(LS_KEYS.USERS, MOCK_USERS);
-  return users.find(u => u.uid === uid) || null;
+  const userRef = doc(db, 'users', uid);
+  const snap = await getDoc(userRef);
+  return snap.exists() ? snap.data() : null;
 }
 
 export async function createUserProfile(user) {
+  if (!isFirebaseConfigured || !db) {
+    throw new Error('Firestore is not configured. Unable to create user profile.');
+  }
+
   const payload = {
     ...user,
     createdAt: user.createdAt || new Date().toISOString(),
   };
 
-  if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'users', user.uid), payload, { merge: true });
-    } catch (e) {
-      console.warn('[Firestore] createUserProfile error:', e);
-    }
+  await setDoc(doc(db, 'users', user.uid), payload, { merge: true });
+  return payload;
+}
+
+/**
+ * Verifies whether an email (and optional authorizationCode) is pre-authorized
+ * in the Firestore `authorizedAdmins` collection to register as an Institute Admin.
+ */
+export async function verifyInstitutionAdminAuthorization(email, authorizationCode = '') {
+  if (!isFirebaseConfigured || !db) {
+    const err = new Error('Firestore is not configured. Cannot verify Institute Admin authorization.');
+    err.code = 'auth/firebase-not-configured';
+    throw err;
   }
 
-  // Update local fallback
-  const users = getLocalStore(LS_KEYS.USERS, MOCK_USERS);
-  const idx = users.findIndex(u => u.uid === user.uid);
-  if (idx >= 0) {
-    users[idx] = { ...users[idx], ...payload };
-  } else {
-    users.push(payload);
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  if (!normalizedEmail) {
+    const err = new Error('Official institutional email is required.');
+    err.code = 'auth/invalid-email';
+    throw err;
   }
-  setLocalStore(LS_KEYS.USERS, users);
-  return payload;
+
+  const adminRef = doc(db, 'authorizedAdmins', normalizedEmail);
+  let snap;
+  try {
+    snap = await getDoc(adminRef);
+  } catch (e) {
+    const err = new Error(
+      'Unauthorized role access: Your email is not on the authorized Institute Admin allowlist.'
+    );
+    err.code = 'auth/unauthorized-admin';
+    throw err;
+  }
+
+  if (!snap.exists() || snap.data()?.active !== true) {
+    const err = new Error(
+      'Unauthorized role access: Your official email is not authorized for Institute Admin access. Contact your system administrator to authorize your email.'
+    );
+    err.code = 'auth/unauthorized-admin';
+    throw err;
+  }
+
+  const adminRecord = snap.data();
+  if (
+    adminRecord.authorizationCode &&
+    adminRecord.authorizationCode.trim() !== '' &&
+    adminRecord.authorizationCode.trim() !== (authorizationCode || '').trim()
+  ) {
+    const err = new Error('Invalid Institution Authorization Code.');
+    err.code = 'auth/invalid-admin-code';
+    throw err;
+  }
+
+  return adminRecord;
 }
 
 // -------------------------------------------------------------
@@ -99,12 +135,20 @@ export async function createUserProfile(user) {
 
 export async function getStudentProfile(uid) {
   if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDoc(doc(db, 'students', uid));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      console.warn('[Firestore] getStudentProfile error:', e);
-    }
+    const snap = await getDoc(doc(db, 'students', uid));
+    if (snap.exists()) return snap.data();
+    return {
+      uid,
+      collegeName: '',
+      university: '',
+      degree: 'B.Tech',
+      branch: 'Computer Science & Engineering',
+      graduationYear: '2026',
+      location: '',
+      skills: [],
+      resumeURL: '',
+      about: '',
+    };
   }
   const students = getLocalStore(LS_KEYS.STUDENTS, MOCK_STUDENTS);
   return students.find(s => s.uid === uid) || {
@@ -121,23 +165,113 @@ export async function getStudentProfile(uid) {
   };
 }
 
-export async function updateStudentProfile(uid, data) {
-  if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'students', uid), data, { merge: true });
-    } catch (e) {
-      console.warn('[Firestore] updateStudentProfile error:', e);
+function assertStudentOwnership(studentId) {
+  if (!studentId) {
+    const err = new Error('Student authentication is required.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  if (isFirebaseConfigured) {
+    if (!auth?.currentUser || auth.currentUser.uid !== studentId) {
+      const err = new Error('Unauthorized: You can only modify your own student portfolio records.');
+      err.code = 'permission-denied';
+      throw err;
     }
+  }
+}
+
+function sanitizeMediaUrl(rawUrl, isLocalFallback = false) {
+  const safeHttp = sanitizeSafeUrl(rawUrl);
+  if (safeHttp) return safeHttp;
+  if (
+    isLocalFallback &&
+    typeof rawUrl === 'string' &&
+    (rawUrl.startsWith('data:image/') || rawUrl.startsWith('data:application/pdf'))
+  ) {
+    return rawUrl;
+  }
+  return '';
+}
+
+function normalizeProjectRecord(project = {}) {
+  const isLocal = Boolean(project.isLocalFallback || String(project.imageStoragePath || '').startsWith('local/'));
+  return {
+    id: project.id || `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: String(project.title || '').trim(),
+    category: String(project.category || 'Web Development').trim(),
+    techStack: String(project.techStack || '').trim(),
+    description: String(project.description || '').trim(),
+    startDate: String(project.startDate || '').trim(),
+    completionDate: project.isOngoing ? '' : String(project.completionDate || '').trim(),
+    isOngoing: Boolean(project.isOngoing),
+    projectUrl: sanitizeSafeUrl(project.projectUrl || project.repoUrl || ''),
+    repoUrl: sanitizeSafeUrl(project.repoUrl || project.projectUrl || ''),
+    liveUrl: sanitizeSafeUrl(project.liveUrl || ''),
+    imageUrl: sanitizeMediaUrl(project.imageUrl || '', isLocal),
+    imageStoragePath: String(project.imageStoragePath || '').trim(),
+    imageFileName: String(project.imageFileName || '').trim(),
+    isLocalFallback: isLocal,
+    createdAt: project.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeAchievementRecord(achievement = {}) {
+  const isLocal = Boolean(achievement.isLocalFallback || String(achievement.attachmentStoragePath || '').startsWith('local/'));
+  const dateStr = String(achievement.achievementDate || '').trim();
+  const derivedYear = dateStr ? dateStr.slice(0, 4) : String(achievement.year || '').trim();
+  return {
+    id: achievement.id || `ach_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: String(achievement.title || '').trim(),
+    category: String(achievement.category || 'Hackathon / Competition').trim(),
+    description: String(achievement.description || '').trim(),
+    issuer: String(achievement.issuer || '').trim(),
+    achievementDate: dateStr,
+    year: derivedYear,
+    credentialId: String(achievement.credentialId || '').trim(),
+    credentialUrl: sanitizeSafeUrl(achievement.credentialUrl || ''),
+    attachmentUrl: sanitizeMediaUrl(achievement.attachmentUrl || '', isLocal),
+    attachmentStoragePath: String(achievement.attachmentStoragePath || '').trim(),
+    attachmentFileName: String(achievement.attachmentFileName || '').trim(),
+    attachmentMimeType: String(achievement.attachmentMimeType || '').trim(),
+    isLocalFallback: isLocal,
+    createdAt: achievement.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function updateStudentProfile(uid, data) {
+  assertStudentOwnership(uid);
+
+  const sanitizedProjects = Array.isArray(data.projects)
+    ? data.projects.map((p) => normalizeProjectRecord(p))
+    : undefined;
+
+  const sanitizedAchievements = Array.isArray(data.achievements)
+    ? data.achievements.map((a) => normalizeAchievementRecord(a))
+    : undefined;
+
+  const sanitized = {
+    ...data,
+    ...(data.resumeURL !== undefined ? { resumeURL: sanitizeSafeUrl(data.resumeURL) } : {}),
+    ...(data.photoURL !== undefined ? { photoURL: sanitizeSafeUrl(data.photoURL) } : {}),
+    ...(sanitizedProjects !== undefined ? { projects: sanitizedProjects } : {}),
+    ...(sanitizedAchievements !== undefined ? { achievements: sanitizedAchievements } : {}),
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'students', uid), { uid, ...sanitized }, { merge: true });
+    return { uid, ...sanitized };
   }
   const students = getLocalStore(LS_KEYS.STUDENTS, MOCK_STUDENTS);
   const idx = students.findIndex(s => s.uid === uid);
   if (idx >= 0) {
-    students[idx] = { ...students[idx], ...data };
+    students[idx] = { ...students[idx], ...sanitized };
   } else {
-    students.push({ uid, ...data });
+    students.push({ uid, ...sanitized });
   }
   setLocalStore(LS_KEYS.STUDENTS, students);
-  return data;
+  return { uid, ...sanitized };
 }
 
 export async function getAllStudents() {
@@ -147,6 +281,7 @@ export async function getAllStudents() {
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (e) {
       console.warn('[Firestore] getAllStudents error:', e);
+      return [];
     }
   }
   return getLocalStore(LS_KEYS.STUDENTS, MOCK_STUDENTS);
@@ -158,12 +293,17 @@ export async function getAllStudents() {
 
 export async function getRecruiterProfile(uid) {
   if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDoc(doc(db, 'recruiters', uid));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      console.warn('[Firestore] getRecruiterProfile error:', e);
-    }
+    const snap = await getDoc(doc(db, 'recruiters', uid));
+    if (snap.exists()) return snap.data();
+    return {
+      uid,
+      companyName: '',
+      industry: 'Software / IT',
+      description: '',
+      website: '',
+      location: '',
+      logoURL: '',
+    };
   }
   const recruiters = getLocalStore(LS_KEYS.RECRUITERS, MOCK_RECRUITERS);
   return recruiters.find(r => r.uid === uid) || {
@@ -178,22 +318,25 @@ export async function getRecruiterProfile(uid) {
 }
 
 export async function updateRecruiterProfile(uid, data) {
+  const sanitized = {
+    ...data,
+    ...(data.website !== undefined ? { website: sanitizeSafeUrl(data.website) } : {}),
+    ...(data.logoURL !== undefined ? { logoURL: sanitizeSafeUrl(data.logoURL) } : {}),
+  };
+
   if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'recruiters', uid), data, { merge: true });
-    } catch (e) {
-      console.warn('[Firestore] updateRecruiterProfile error:', e);
-    }
+    await setDoc(doc(db, 'recruiters', uid), { uid, ...sanitized }, { merge: true });
+    return { uid, ...sanitized };
   }
   const recruiters = getLocalStore(LS_KEYS.RECRUITERS, MOCK_RECRUITERS);
   const idx = recruiters.findIndex(r => r.uid === uid);
   if (idx >= 0) {
-    recruiters[idx] = { ...recruiters[idx], ...data };
+    recruiters[idx] = { ...recruiters[idx], ...sanitized };
   } else {
-    recruiters.push({ uid, ...data });
+    recruiters.push({ uid, ...sanitized });
   }
   setLocalStore(LS_KEYS.RECRUITERS, recruiters);
-  return data;
+  return { uid, ...sanitized };
 }
 
 // -------------------------------------------------------------
@@ -202,12 +345,15 @@ export async function updateRecruiterProfile(uid, data) {
 
 export async function getInstitutionProfile(uid) {
   if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDoc(doc(db, 'institutions', uid));
-      if (snap.exists()) return snap.data();
-    } catch (e) {
-      console.warn('[Firestore] getInstitutionProfile error:', e);
-    }
+    const snap = await getDoc(doc(db, 'institutions', uid));
+    if (snap.exists()) return snap.data();
+    return {
+      uid,
+      institutionName: '',
+      university: '',
+      location: '',
+      website: '',
+    };
   }
   const institutions = getLocalStore(LS_KEYS.INSTITUTIONS, MOCK_INSTITUTIONS);
   return institutions.find(i => i.uid === uid) || {
@@ -221,11 +367,8 @@ export async function getInstitutionProfile(uid) {
 
 export async function updateInstitutionProfile(uid, data) {
   if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'institutions', uid), data, { merge: true });
-    } catch (e) {
-      console.warn('[Firestore] updateInstitutionProfile error:', e);
-    }
+    await setDoc(doc(db, 'institutions', uid), { uid, ...data }, { merge: true });
+    return { uid, ...data };
   }
   const institutions = getLocalStore(LS_KEYS.INSTITUTIONS, MOCK_INSTITUTIONS);
   const idx = institutions.findIndex(i => i.uid === uid);
@@ -251,9 +394,13 @@ export async function getOpportunities(filters = {}) {
       }
       const snap = await getDocs(q);
       let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (filters.type && filters.type !== 'all') {
+        list = list.filter(o => o.type?.toLowerCase() === filters.type.toLowerCase());
+      }
       return list;
     } catch (e) {
       console.warn('[Firestore] getOpportunities error:', e);
+      return [];
     }
   }
   let opportunities = getLocalStore(LS_KEYS.OPPORTUNITIES, MOCK_OPPORTUNITIES);
@@ -268,12 +415,9 @@ export async function getOpportunities(filters = {}) {
 
 export async function getOpportunityById(id) {
   if (isFirebaseConfigured && db) {
-    try {
-      const snap = await getDoc(doc(db, 'opportunities', id));
-      if (snap.exists()) return { id: snap.id, ...snap.data() };
-    } catch (e) {
-      console.warn('[Firestore] getOpportunityById error:', e);
-    }
+    const snap = await getDoc(doc(db, 'opportunities', id));
+    if (snap.exists()) return { id: snap.id, ...snap.data() };
+    return null;
   }
   const list = getLocalStore(LS_KEYS.OPPORTUNITIES, MOCK_OPPORTUNITIES);
   return list.find(o => o.id === id) || null;
@@ -287,12 +431,8 @@ export async function createOpportunity(data) {
   };
 
   if (isFirebaseConfigured && db) {
-    try {
-      const docRef = await addDoc(collection(db, 'opportunities'), payload);
-      return { id: docRef.id, ...payload };
-    } catch (e) {
-      console.warn('[Firestore] createOpportunity error:', e);
-    }
+    const docRef = await addDoc(collection(db, 'opportunities'), payload);
+    return { id: docRef.id, ...payload };
   }
 
   const list = getLocalStore(LS_KEYS.OPPORTUNITIES, MOCK_OPPORTUNITIES);
@@ -304,11 +444,8 @@ export async function createOpportunity(data) {
 
 export async function updateOpportunity(id, data) {
   if (isFirebaseConfigured && db) {
-    try {
-      await updateDoc(doc(db, 'opportunities', id), data);
-    } catch (e) {
-      console.warn('[Firestore] updateOpportunity error:', e);
-    }
+    await updateDoc(doc(db, 'opportunities', id), data);
+    return { id, ...data };
   }
   const list = getLocalStore(LS_KEYS.OPPORTUNITIES, MOCK_OPPORTUNITIES);
   const idx = list.findIndex(o => o.id === id);
@@ -321,11 +458,8 @@ export async function updateOpportunity(id, data) {
 
 export async function deleteOpportunity(id) {
   if (isFirebaseConfigured && db) {
-    try {
-      await deleteDoc(doc(db, 'opportunities', id));
-    } catch (e) {
-      console.warn('[Firestore] deleteOpportunity error:', e);
-    }
+    await deleteDoc(doc(db, 'opportunities', id));
+    return true;
   }
   let list = getLocalStore(LS_KEYS.OPPORTUNITIES, MOCK_OPPORTUNITIES);
   list = list.filter(o => o.id !== id);
@@ -338,28 +472,30 @@ export async function deleteOpportunity(id) {
 // -------------------------------------------------------------
 
 export async function applyToOpportunity({ studentId, opportunityId, recruiterId }) {
+  const now = new Date().toISOString();
   const payload = {
     studentId,
     opportunityId,
     recruiterId,
     status: 'applied',
-    appliedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    appliedAt: now,
+    updatedAt: now,
   };
 
   if (isFirebaseConfigured && db) {
-    try {
-      const docRef = await addDoc(collection(db, 'applications'), payload);
-      return { id: docRef.id, ...payload };
-    } catch (e) {
-      console.warn('[Firestore] applyToOpportunity error:', e);
+    const appId = `${studentId}_${opportunityId}`;
+    const appRef = doc(db, 'applications', appId);
+    const existingSnap = await getDoc(appRef);
+    if (existingSnap.exists()) {
+      return { id: existingSnap.id, ...existingSnap.data(), alreadyApplied: true };
     }
+    await setDoc(appRef, payload);
+    return { id: appId, ...payload };
   }
 
   const list = getLocalStore(LS_KEYS.APPLICATIONS, MOCK_APPLICATIONS);
-  // Check if already applied
   const existing = list.find(a => a.studentId === studentId && a.opportunityId === opportunityId);
-  if (existing) return existing;
+  if (existing) return { ...existing, alreadyApplied: true };
 
   const newApp = { id: `app_${Date.now()}`, ...payload };
   list.unshift(newApp);
@@ -375,6 +511,7 @@ export async function getStudentApplications(studentId) {
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (e) {
       console.warn('[Firestore] getStudentApplications error:', e);
+      return [];
     }
   }
   const list = getLocalStore(LS_KEYS.APPLICATIONS, MOCK_APPLICATIONS);
@@ -389,6 +526,7 @@ export async function getRecruiterApplications(recruiterId) {
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (e) {
       console.warn('[Firestore] getRecruiterApplications error:', e);
+      return [];
     }
   }
   const list = getLocalStore(LS_KEYS.APPLICATIONS, MOCK_APPLICATIONS);
@@ -402,6 +540,7 @@ export async function getAllApplications() {
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     } catch (e) {
       console.warn('[Firestore] getAllApplications error:', e);
+      return [];
     }
   }
   return getLocalStore(LS_KEYS.APPLICATIONS, MOCK_APPLICATIONS);
@@ -414,11 +553,8 @@ export async function updateApplicationStatus(applicationId, newStatus) {
   };
 
   if (isFirebaseConfigured && db) {
-    try {
-      await updateDoc(doc(db, 'applications', applicationId), updateData);
-    } catch (e) {
-      console.warn('[Firestore] updateApplicationStatus error:', e);
-    }
+    await updateDoc(doc(db, 'applications', applicationId), updateData);
+    return { id: applicationId, ...updateData };
   }
 
   const list = getLocalStore(LS_KEYS.APPLICATIONS, MOCK_APPLICATIONS);
@@ -436,11 +572,38 @@ export async function updateApplicationStatus(applicationId, newStatus) {
 // -------------------------------------------------------------
 
 export async function getSavedOpportunities(studentId) {
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'savedOpportunities'), where('studentId', '==', studentId));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn('[Firestore] getSavedOpportunities error:', e);
+      return [];
+    }
+  }
   const list = getLocalStore(LS_KEYS.SAVED, MOCK_SAVED);
   return list.filter(s => s.studentId === studentId);
 }
 
 export async function toggleSaveOpportunity(studentId, opportunityId) {
+  if (isFirebaseConfigured && db) {
+    const saveId = `${studentId}_${opportunityId}`;
+    const saveRef = doc(db, 'savedOpportunities', saveId);
+    const snap = await getDoc(saveRef);
+    if (snap.exists()) {
+      await deleteDoc(saveRef);
+      return false;
+    } else {
+      await setDoc(saveRef, {
+        studentId,
+        opportunityId,
+        savedAt: new Date().toISOString(),
+      });
+      return true;
+    }
+  }
+
   let list = getLocalStore(LS_KEYS.SAVED, MOCK_SAVED);
   const exists = list.some(s => s.studentId === studentId && s.opportunityId === opportunityId);
   if (exists) {
@@ -451,3 +614,314 @@ export async function toggleSaveOpportunity(studentId, opportunityId) {
   setLocalStore(LS_KEYS.SAVED, list);
   return !exists;
 }
+
+// -------------------------------------------------------------
+// PHASE 2: SKILL ASSESSMENT ATTEMPTS
+// -------------------------------------------------------------
+
+export async function saveAssessmentAttempt(attemptData) {
+  const payload = {
+    ...attemptData,
+    completedAt: attemptData.completedAt || new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured && db) {
+    const docRef = await addDoc(collection(db, 'assessmentAttempts'), payload);
+    return { id: docRef.id, ...payload };
+  }
+
+  const list = getLocalStore(LS_KEYS.ASSESSMENT_ATTEMPTS, []);
+  const saved = { id: `attempt_${Date.now()}`, ...payload };
+  list.unshift(saved);
+  setLocalStore(LS_KEYS.ASSESSMENT_ATTEMPTS, list);
+  return saved;
+}
+
+export async function getStudentAssessmentAttempts(studentId) {
+  if (!studentId) return [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'assessmentAttempts'), where('studentId', '==', studentId));
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0));
+    } catch (e) {
+      console.warn('[Firestore] getStudentAssessmentAttempts error:', e);
+      return [];
+    }
+  }
+  const list = getLocalStore(LS_KEYS.ASSESSMENT_ATTEMPTS, []);
+  return list
+    .filter((a) => a.studentId === studentId)
+    .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0));
+}
+
+// -------------------------------------------------------------
+// PHASE 2: STUDENT DIGITAL PORTFOLIO DOCUMENTS
+// -------------------------------------------------------------
+
+export async function getStudentPortfolioDocuments(studentId) {
+  if (!studentId) return [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'portfolioDocuments'), where('studentId', '==', studentId));
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0));
+    } catch (e) {
+      console.warn('[Firestore] getStudentPortfolioDocuments error:', e);
+      return [];
+    }
+  }
+  const list = getLocalStore(LS_KEYS.PORTFOLIO_DOCS, []);
+  return list
+    .filter((d) => d.studentId === studentId)
+    .sort((a, b) => new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0));
+}
+
+export async function createPortfolioDocument(docId, docData) {
+  assertStudentOwnership(docData?.studentId);
+
+  const safeDownloadUrl = sanitizeMediaUrl(docData.downloadURL, Boolean(docData.isLocalFallback));
+
+  const payload = {
+    ...docData,
+    id: docId,
+    downloadURL: safeDownloadUrl,
+    verificationStatus: 'pending',
+    verifiedBy: '',
+    verifiedByName: '',
+    remarks: '',
+    uploadedAt: docData.uploadedAt || new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'portfolioDocuments', docId), payload);
+    return payload;
+  }
+
+  const list = getLocalStore(LS_KEYS.PORTFOLIO_DOCS, []);
+  list.unshift(payload);
+  setLocalStore(LS_KEYS.PORTFOLIO_DOCS, list);
+  return payload;
+}
+
+export async function deletePortfolioDocument(docId, studentId = null) {
+  if (studentId) {
+    assertStudentOwnership(studentId);
+  }
+  if (isFirebaseConfigured && db) {
+    if (!auth?.currentUser) {
+      const err = new Error('Student authentication is required.');
+      err.code = 'permission-denied';
+      throw err;
+    }
+    const refDoc = doc(db, 'portfolioDocuments', docId);
+    const snap = await getDoc(refDoc);
+    if (snap.exists() && snap.data()?.studentId && snap.data().studentId !== auth.currentUser.uid) {
+      const err = new Error('Unauthorized: You cannot delete another student\'s portfolio document.');
+      err.code = 'permission-denied';
+      throw err;
+    }
+    await deleteDoc(refDoc);
+    return true;
+  }
+  const list = getLocalStore(LS_KEYS.PORTFOLIO_DOCS, []);
+  const target = list.find((d) => d.id === docId);
+  if (target && studentId && target.studentId !== studentId) {
+    const err = new Error('Unauthorized: You cannot delete another student\'s portfolio document.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  setLocalStore(
+    LS_KEYS.PORTFOLIO_DOCS,
+    list.filter((d) => d.id !== docId)
+  );
+  return true;
+}
+
+// -------------------------------------------------------------
+// PHASE 2: STUDENT PROJECTS & ACHIEVEMENTS CRUD
+// -------------------------------------------------------------
+
+function validateProjectInput(projectInput) {
+  if (!String(projectInput?.title || '').trim()) {
+    throw new Error('Project title is required.');
+  }
+  if (!String(projectInput?.description || '').trim()) {
+    throw new Error('Project description is required.');
+  }
+  if (!String(projectInput?.techStack || '').trim()) {
+    throw new Error('Please specify the technologies/skills used.');
+  }
+  if (!String(projectInput?.category || '').trim()) {
+    throw new Error('Please select a project category.');
+  }
+  if (!String(projectInput?.startDate || '').trim()) {
+    throw new Error('Project start date is required.');
+  }
+  if (!projectInput?.isOngoing && projectInput?.completionDate && projectInput.completionDate < projectInput.startDate) {
+    throw new Error('Completion date cannot be earlier than start date.');
+  }
+  if (!isValidSafeUrl(projectInput?.projectUrl) || !isValidSafeUrl(projectInput?.repoUrl) || !isValidSafeUrl(projectInput?.liveUrl)) {
+    throw new Error('Project URLs must start with http:// or https://.');
+  }
+}
+
+export async function addStudentProject(studentId, projectInput) {
+  assertStudentOwnership(studentId);
+  validateProjectInput(projectInput);
+
+  const profile = await getStudentProfile(studentId);
+  const existingProjects = Array.isArray(profile?.projects) ? profile.projects : [];
+  const savedProject = normalizeProjectRecord({
+    ...projectInput,
+    id: projectInput.id || `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: new Date().toISOString(),
+  });
+  const nextProjects = [savedProject, ...existingProjects];
+
+  await updateStudentProfile(studentId, { projects: nextProjects });
+  return { project: savedProject, projects: nextProjects };
+}
+
+export async function updateStudentProject(studentId, projectId, projectInput) {
+  assertStudentOwnership(studentId);
+  validateProjectInput(projectInput);
+
+  const profile = await getStudentProfile(studentId);
+  const existingProjects = Array.isArray(profile?.projects) ? profile.projects : [];
+  const target = existingProjects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project record not found.');
+  }
+
+  const updatedProject = normalizeProjectRecord({
+    ...target,
+    ...projectInput,
+    id: projectId,
+    createdAt: target.createdAt || new Date().toISOString(),
+  });
+  const nextProjects = existingProjects.map((p) => (p.id === projectId ? updatedProject : p));
+
+  await updateStudentProfile(studentId, { projects: nextProjects });
+  return { project: updatedProject, projects: nextProjects };
+}
+
+export async function deleteStudentProject(studentId, projectId) {
+  assertStudentOwnership(studentId);
+
+  const profile = await getStudentProfile(studentId);
+  const existingProjects = Array.isArray(profile?.projects) ? profile.projects : [];
+  const target = existingProjects.find((p) => p.id === projectId);
+  if (!target) {
+    throw new Error('Project record not found.');
+  }
+
+  const nextProjects = existingProjects.filter((p) => p.id !== projectId);
+  await updateStudentProfile(studentId, { projects: nextProjects });
+  return { deletedProject: target, projects: nextProjects };
+}
+
+function validateAchievementInput(achievementInput) {
+  if (!String(achievementInput?.title || '').trim()) {
+    throw new Error('Achievement title is required.');
+  }
+  if (!String(achievementInput?.category || '').trim()) {
+    throw new Error('Achievement category is required.');
+  }
+  if (!String(achievementInput?.issuer || '').trim()) {
+    throw new Error('Issuing organization is required.');
+  }
+  if (!String(achievementInput?.achievementDate || '').trim()) {
+    throw new Error('Achievement date is required.');
+  }
+  if (!String(achievementInput?.description || '').trim()) {
+    throw new Error('Achievement description is required.');
+  }
+  if (!isValidSafeUrl(achievementInput?.credentialUrl)) {
+    throw new Error('Credential verification URL must start with http:// or https://.');
+  }
+}
+
+export async function addStudentAchievement(studentId, achievementInput) {
+  assertStudentOwnership(studentId);
+  validateAchievementInput(achievementInput);
+
+  const profile = await getStudentProfile(studentId);
+  const existingAchievements = Array.isArray(profile?.achievements) ? profile.achievements : [];
+  const savedAchievement = normalizeAchievementRecord({
+    ...achievementInput,
+    id: achievementInput.id || `ach_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: new Date().toISOString(),
+  });
+  const nextAchievements = [savedAchievement, ...existingAchievements];
+
+  await updateStudentProfile(studentId, { achievements: nextAchievements });
+  return { achievement: savedAchievement, achievements: nextAchievements };
+}
+
+export async function updateStudentAchievement(studentId, achievementId, achievementInput) {
+  assertStudentOwnership(studentId);
+  validateAchievementInput(achievementInput);
+
+  const profile = await getStudentProfile(studentId);
+  const existingAchievements = Array.isArray(profile?.achievements) ? profile.achievements : [];
+  const target = existingAchievements.find((a) => a.id === achievementId);
+  if (!target) {
+    throw new Error('Achievement record not found.');
+  }
+
+  const updatedAchievement = normalizeAchievementRecord({
+    ...target,
+    ...achievementInput,
+    id: achievementId,
+    createdAt: target.createdAt || new Date().toISOString(),
+  });
+  const nextAchievements = existingAchievements.map((a) => (a.id === achievementId ? updatedAchievement : a));
+
+  await updateStudentProfile(studentId, { achievements: nextAchievements });
+  return { achievement: updatedAchievement, achievements: nextAchievements };
+}
+
+export async function deleteStudentAchievement(studentId, achievementId) {
+  assertStudentOwnership(studentId);
+
+  const profile = await getStudentProfile(studentId);
+  const existingAchievements = Array.isArray(profile?.achievements) ? profile.achievements : [];
+  const target = existingAchievements.find((a) => a.id === achievementId);
+  if (!target) {
+    throw new Error('Achievement record not found.');
+  }
+
+  const nextAchievements = existingAchievements.filter((a) => a.id !== achievementId);
+  await updateStudentProfile(studentId, { achievements: nextAchievements });
+  return { deletedAchievement: target, achievements: nextAchievements };
+}
+
+export async function verifyPortfolioDocument(docId, { verificationStatus, verifiedBy, verifiedByName, remarks = '' }) {
+  const updateData = {
+    verificationStatus,
+    verifiedBy: verifiedBy || '',
+    verifiedByName: verifiedByName || '',
+    remarks: remarks.trim(),
+    verifiedAt: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured && db) {
+    await updateDoc(doc(db, 'portfolioDocuments', docId), updateData);
+    return { id: docId, ...updateData };
+  }
+
+  const list = getLocalStore(LS_KEYS.PORTFOLIO_DOCS, []);
+  const idx = list.findIndex((d) => d.id === docId);
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...updateData };
+    setLocalStore(LS_KEYS.PORTFOLIO_DOCS, list);
+    return list[idx];
+  }
+  return null;
+}
+

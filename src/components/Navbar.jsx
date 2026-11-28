@@ -8,9 +8,7 @@ import {
   User,
   Sparkles,
   Building2,
-  GraduationCap,
   Briefcase,
-  Radio,
   Menu,
   X,
   LayoutDashboard,
@@ -24,12 +22,14 @@ import {
   Zap,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
+import { sanitizeSafeUrl } from '../utils/urlValidation';
 
 export default function Navbar() {
-  const { currentUser, userRole, logout, switchPersona, isAuthenticated } = useAuth();
+  const { currentUser, userRole, logout, isAuthenticated } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const safePhotoUrl = sanitizeSafeUrl(currentUser?.photoURL);
 
   // Prevent background scroll when mobile navigation drawer is open
   useEffect(() => {
@@ -61,13 +61,13 @@ export default function Navbar() {
   const getRoleLabel = () => {
     switch (userRole) {
       case ROLES.STUDENT:
-        return 'Student Persona';
+        return 'Student';
       case ROLES.RECRUITER:
         return 'Recruiter / Industry';
       case ROLES.INSTITUTION_ADMIN:
-        return 'Academia Admin';
+        return 'Institute Admin';
       default:
-        return 'Guest Evaluator';
+        return 'Authenticated User';
     }
   };
 
@@ -143,48 +143,6 @@ export default function Navbar() {
 
         {/* Desktop Controls (>= 1025px) */}
         <div className="desktop-navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {/* Quick Demo Persona Switcher Bar */}
-          {isAuthenticated && (
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              backgroundColor: 'var(--bg-glass)',
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              border: '1px solid var(--border-color)',
-              boxShadow: 'var(--shadow-sm)'
-            }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px', paddingRight: '4px' }}>
-                <Radio size={13} style={{ color: 'var(--primary)', animation: 'beaconPulse 1.8s infinite' }} /> Persona:
-              </span>
-              <button
-                className={`btn btn-sm ${userRole === ROLES.STUDENT ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ padding: '3px 10px', fontSize: '0.72rem', borderRadius: '9999px' }}
-                onClick={() => { switchPersona(ROLES.STUDENT); navigate('/student/dashboard'); }}
-                title="Switch to Demo Student"
-              >
-                <GraduationCap size={13} /> Student
-              </button>
-              <button
-                className={`btn btn-sm ${userRole === ROLES.RECRUITER ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ padding: '3px 10px', fontSize: '0.72rem', borderRadius: '9999px' }}
-                onClick={() => { switchPersona(ROLES.RECRUITER); navigate('/recruiter/dashboard'); }}
-                title="Switch to Demo Recruiter"
-              >
-                <Briefcase size={13} /> Recruiter
-              </button>
-              <button
-                className={`btn btn-sm ${userRole === ROLES.INSTITUTION_ADMIN ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ padding: '3px 10px', fontSize: '0.72rem', borderRadius: '9999px' }}
-                onClick={() => { switchPersona(ROLES.INSTITUTION_ADMIN); navigate('/institution/dashboard'); }}
-                title="Switch to Demo Institution Admin"
-              >
-                <Building2 size={13} /> Academia
-              </button>
-            </div>
-          )}
-
           {/* Setting: Theme Switcher Toggle */}
           <ThemeToggle showLabel={false} />
 
@@ -205,8 +163,8 @@ export default function Navbar() {
                   border: `2px solid ${getRoleColor()}`,
                   boxShadow: `0 0 14px ${getRoleColor()}44`
                 }}>
-                  {currentUser?.photoURL ? (
-                    <img src={currentUser.photoURL} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  {safePhotoUrl ? (
+                    <img src={safePhotoUrl} alt="Avatar" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <User size={19} />
                   )}
@@ -354,8 +312,8 @@ export default function Navbar() {
                 boxShadow: `0 0 12px ${getRoleColor()}33`,
                 flexShrink: 0
               }}>
-                {currentUser?.photoURL ? (
-                  <img src={currentUser.photoURL} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {safePhotoUrl ? (
+                  <img src={safePhotoUrl} alt="Avatar" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
                   <User size={20} />
                 )}
@@ -385,38 +343,6 @@ export default function Navbar() {
               >
                 Sign In to Platform
               </Link>
-            </div>
-          )}
-
-          {/* Persona Switcher Quick Bar */}
-          {isAuthenticated && (
-            <div>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Radio size={12} style={{ color: 'var(--primary)', animation: 'beaconPulse 1.8s infinite' }} /> Switch Demo Persona
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                <button
-                  className={`btn btn-sm ${userRole === ROLES.STUDENT ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '6px 4px', fontSize: '0.7rem', borderRadius: '8px', flexDirection: 'column', gap: '3px', height: 'auto' }}
-                  onClick={() => { switchPersona(ROLES.STUDENT); setMobileMenuOpen(false); navigate('/student/dashboard'); }}
-                >
-                  <GraduationCap size={15} /> Student
-                </button>
-                <button
-                  className={`btn btn-sm ${userRole === ROLES.RECRUITER ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '6px 4px', fontSize: '0.7rem', borderRadius: '8px', flexDirection: 'column', gap: '3px', height: 'auto' }}
-                  onClick={() => { switchPersona(ROLES.RECRUITER); setMobileMenuOpen(false); navigate('/recruiter/dashboard'); }}
-                >
-                  <Briefcase size={15} /> Recruiter
-                </button>
-                <button
-                  className={`btn btn-sm ${userRole === ROLES.INSTITUTION_ADMIN ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ padding: '6px 4px', fontSize: '0.7rem', borderRadius: '8px', flexDirection: 'column', gap: '3px', height: 'auto' }}
-                  onClick={() => { switchPersona(ROLES.INSTITUTION_ADMIN); setMobileMenuOpen(false); navigate('/institution/dashboard'); }}
-                >
-                  <Building2 size={15} /> Academia
-                </button>
-              </div>
             </div>
           )}
 

@@ -5,7 +5,7 @@ import { createOpportunity, getRecruiterProfile } from '../../services/firestore
 import { COMMON_SKILLS, OPPORTUNITY_TYPES } from '../../constants';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import SkillTag from '../../components/SkillTag';
-import { PlusCircle, Plus, X, ArrowLeft, Briefcase } from 'lucide-react';
+import { PlusCircle, Plus, ArrowLeft, Briefcase, AlertCircle } from 'lucide-react';
 
 export default function CreateOpportunity() {
   const { currentUser } = useAuth();
@@ -14,6 +14,7 @@ export default function CreateOpportunity() {
   const [companyProfile, setCompanyProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
     title: '',
@@ -49,6 +50,7 @@ export default function CreateOpportunity() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    if (error) setError('');
   };
 
   const handleAddRequired = (skillName) => {
@@ -58,6 +60,7 @@ export default function CreateOpportunity() {
       setRequiredSkills(prev => [...prev, name]);
     }
     setNewRequiredSkill('');
+    if (error) setError('');
   };
 
   const handleRemoveRequired = (skillName) => {
@@ -79,8 +82,9 @@ export default function CreateOpportunity() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     if (requiredSkills.length === 0) {
-      alert('Please add at least one required skill for compatibility matching.');
+      setError('Please add at least one required skill for compatibility matching.');
       return;
     }
 
@@ -104,7 +108,7 @@ export default function CreateOpportunity() {
       navigate('/recruiter/opportunities');
     } catch (err) {
       console.error('Failed to create opportunity:', err);
-      alert('Failed to publish opportunity.');
+      setError(err?.message || 'Failed to publish opportunity. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -130,6 +134,12 @@ export default function CreateOpportunity() {
           Specify required technical competencies to enable automated candidate skill matching.
         </p>
       </div>
+
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="card" style={{ marginBottom: '20px' }}>

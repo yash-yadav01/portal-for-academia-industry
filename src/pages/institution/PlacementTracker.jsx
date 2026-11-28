@@ -9,9 +9,11 @@ export default function PlacementTracker() {
   const [opportunities, setOpportunities] = useState([]);
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
+      setError('');
       try {
         const [allStudents, allOpps, allApps] = await Promise.all([
           getAllStudents(),
@@ -23,6 +25,7 @@ export default function PlacementTracker() {
         setApplications(allApps);
       } catch (err) {
         console.error(err);
+        setError('Failed to load placement metrics. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -57,6 +60,12 @@ export default function PlacementTracker() {
 
   return (
     <div>
+      {error && (
+        <div className="alert alert-danger" style={{ marginBottom: '20px' }}>
+          {error}
+        </div>
+      )}
+
       <div style={{ marginBottom: '24px' }}>
         <h2 style={{ fontSize: '1.4rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <TrendingUp style={{ color: 'var(--success)' }} /> Institutional Placement & Internship Tracker

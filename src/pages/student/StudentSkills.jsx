@@ -6,8 +6,7 @@ import SkillSelector from '../../components/SkillSelector';
 import SkillMatchCard from '../../components/SkillMatchCard';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import SkillConstellation from '../../components/SkillConstellation';
-import TiltCard from '../../components/TiltCard';
-import { Sparkles, Save, Check, Layers, Target, Info, Zap } from 'lucide-react';
+import { Sparkles, Save, Check, Target, Info, Zap, AlertCircle } from 'lucide-react';
 
 export default function StudentSkills() {
   const { currentUser } = useAuth();
@@ -17,6 +16,7 @@ export default function StudentSkills() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -33,6 +33,7 @@ export default function StudentSkills() {
         }
       } catch (err) {
         console.error('Failed to load skills:', err);
+        setError('Unable to load your skill profile. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -43,12 +44,14 @@ export default function StudentSkills() {
   const handleSaveSkills = async () => {
     setSaving(true);
     setSaveSuccess(false);
+    setError('');
     try {
       await updateStudentProfile(currentUser.uid, { skills });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err) {
       console.error('Error saving skills:', err);
+      setError(err?.message || 'Failed to save your skill profile. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -65,7 +68,7 @@ export default function StudentSkills() {
     <div style={{ maxWidth: '1050px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '1.5rem', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h2 style={{ fontSize: '1.5rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Sparkles style={{ color: 'var(--primary)' }} /> Student Skill Profiler & Mapping
           </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
@@ -83,9 +86,15 @@ export default function StudentSkills() {
         </button>
       </div>
 
+      {error && (
+        <div role="alert" style={{ padding: '14px 18px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
+
       {saveSuccess && (
-        <div style={{ padding: '14px 18px', backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 'var(--border-radius)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Check size={18} /> Mapped skills updated successfully in live Firestore database!
+        <div style={{ padding: '14px 18px', backgroundColor: 'var(--success-light)', color: 'var(--success)', border: '1px solid var(--success-glow)', borderRadius: 'var(--border-radius)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <Check size={18} /> Mapped skills updated successfully!
         </div>
       )}
 
@@ -96,7 +105,7 @@ export default function StudentSkills() {
 
       {/* Skill Selector Area */}
       <div className="card" style={{ marginBottom: '28px' }}>
-        <h3 style={{ fontSize: '1.2rem', color: '#ffffff', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <h3 style={{ fontSize: '1.2rem', color: 'var(--text-main)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Zap size={18} style={{ color: 'var(--primary)' }} /> Add & Manage Your Verified Skills
         </h3>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '18px' }}>
@@ -113,7 +122,7 @@ export default function StudentSkills() {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
           <div>
-            <h3 style={{ fontSize: '1.2rem', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h3 style={{ fontSize: '1.2rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Target size={18} style={{ color: 'var(--purple)' }} /> Live Skill Mapping Simulator
             </h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -139,17 +148,17 @@ export default function StudentSkills() {
 
         {simulationResult && currentOpportunity ? (
           <div>
-            <div style={{ padding: '12px 16px', backgroundColor: 'rgba(10, 15, 29, 0.7)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: 'var(--border-radius)', marginBottom: '18px', fontSize: '0.85rem', color: '#f8fafc' }}>
-              <strong style={{ color: 'var(--primary)' }}>Role:</strong> {currentOpportunity.title} at <strong style={{ color: '#ffffff' }}>{currentOpportunity.companyName}</strong> ({currentOpportunity.type})
+            <div style={{ padding: '12px 16px', backgroundColor: 'var(--bg-glass)', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius)', marginBottom: '18px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              <strong style={{ color: 'var(--primary)' }}>Role:</strong> {currentOpportunity.title} at <strong style={{ color: 'var(--text-main)' }}>{currentOpportunity.companyName}</strong> ({currentOpportunity.type})
             </div>
 
             <SkillMatchCard matchResult={simulationResult} compact={false} />
 
             {simulationResult.missingSkills.length > 0 && (
-              <div style={{ marginTop: '18px', padding: '16px', backgroundColor: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: 'var(--border-radius)', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                <Info size={20} style={{ color: '#fbbf24', flexShrink: 0, marginTop: '2px' }} />
-                <div style={{ fontSize: '0.86rem', color: '#fef3c7', lineHeight: 1.5 }}>
-                  <strong style={{ color: '#fbbf24' }}>Upskilling Recommendation:</strong> Recruiters for this position prioritize <em>{simulationResult.missingSkills.join(', ')}</em>. Completing projects or certifications in these areas will elevate your match to 100%!
+              <div style={{ marginTop: '18px', padding: '16px', backgroundColor: 'var(--warning-light)', border: '1px solid var(--warning-glow)', borderRadius: 'var(--border-radius)', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                <Info size={20} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ fontSize: '0.86rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
+                  <strong style={{ color: 'var(--warning)' }}>Upskilling Recommendation:</strong> Recruiters for this position prioritize <em>{simulationResult.missingSkills.join(', ')}</em>. Completing projects or certifications in these areas will elevate your match to 100%!
                 </div>
               </div>
             )}

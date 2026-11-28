@@ -2,81 +2,167 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to check if user is authenticated
+
+    // Helper: check if user is authenticated
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Helper function to check if request is by the owner of the document
+
+    // Helper: check if request is by the owner of the document
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Helper to get user profile data
+    // Helper: read authenticated user's profile document
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Role check helpers
+    // Helper: check authenticated user's assigned role
     function isRole(role) {
-      return isAuthenticated() && getUserData().role == role;
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getUserData().role == role;
     }
 
-    // 1. Users collection
+    // Helper: verify Institute Admin authorization against server-managed allowlist
+    // Only pre-approved official emails in /authorizedAdmins/{lowercaseEmail} with active == true
+    // (and matching authorizationCode if defined on the allowlist document) can claim institution_admin.
+    function isAuthorizedInstitutionAdmin() {
+      let email = request.auth.token.email != null ? request.auth.token.email.lower() : '';
+      let adminDocPath = /databases/$(database)/documents/authorizedAdmins/$(email);
+      return email != ''
+        && exists(adminDocPath)
+        && get(adminDocPath).data.active == true
+        && (
+          !('authorizationCode' in get(adminDocPath).data)
+          || get(adminDocPath).data.authorizationCode == ''
+          || (
+            'adminAuthCode' in request.resource.data
+            && request.resource.data.adminAuthCode == get(adminDocPath).data.authorizationCode
+          )
+        );
+    }
+
+    // 0. Authorized Institute Admins Allowlist (managed exclusively via Firebase Console / Admin SDK)
+    match /authorizedAdmins/{adminEmail} {
+      allow get: if isAuthenticated()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == adminEmail.lower();
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // 1. Users collection (PII isolated to owner; role immutable after creation)
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && (
+          request.resource.data.role in ['student', 'recruiter']
+          || (request.resource.data.role == 'institution_admin' && isAuthorizedInstitutionAdmin())
+        );
+      allow update: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.role == resource.data.role;
       allow delete: if false;
     }
 
     // 2. Students collection
     match /students/{userId} {
-      // Students can only write their own profile; Recruiters and Institution Admins can read
-      allow read: if isAuthenticated();
-      allow write: if isOwner(userId);
+      // Students can read their own profile; Recruiters and Institution Admins can read for matching/directory
+      allow read: if isOwner(userId) || isRole('recruiter') || isRole('institution_admin');
+      allow write: if isOwner(userId) && isRole('student');
     }
 
     // 3. Recruiters collection
     match /recruiters/{userId} {
       allow read: if isAuthenticated();
-      allow write: if isOwner(userId);
+      allow write: if isOwner(userId) && isRole('recruiter');
     }
 
     // 4. Institutions collection
     match /institutions/{userId} {
       allow read: if isAuthenticated();
-      allow write: if isOwner(userId);
+      allow write: if isOwner(userId) && isRole('institution_admin');
     }
 
     // 5. Opportunities collection
     match /opportunities/{oppId} {
-      // Everyone authenticated can view opportunities
       allow read: if isAuthenticated();
-      // Only recruiters can create/update their own opportunities
-      allow create: if isAuthenticated() && request.resource.data.recruiterId == request.auth.uid;
-      allow update, delete: if isAuthenticated() && resource.data.recruiterId == request.auth.uid;
+      allow create: if isRole('recruiter') && request.resource.data.recruiterId == request.auth.uid;
+      allow update, delete: if isRole('recruiter') && resource.data.recruiterId == request.auth.uid;
     }
 
     // 6. Applications collection
     match /applications/{appId} {
-      // Students can view their own; Recruiters can view applications for their posted jobs
       allow read: if isAuthenticated() && (
-        resource.data.studentId == request.auth.uid || 
-        resource.data.recruiterId == request.auth.uid ||
-        getUserData().role == 'institution_admin'
+        (resource == null && appId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && (
+          resource.data.studentId == request.auth.uid ||
+          resource.data.recruiterId == request.auth.uid ||
+          isRole('institution_admin')
+        ))
       );
-      // Students can submit application for themselves
-      allow create: if isAuthenticated() && request.resource.data.studentId == request.auth.uid;
-      // Recruiters can update application status for their opportunities
-      allow update: if isAuthenticated() && resource.data.recruiterId == request.auth.uid;
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.opportunityId is string
+        && appId == (request.auth.uid + '_' + request.resource.data.opportunityId)
+        && request.resource.data.status == 'applied'
+        && exists(/databases/$(database)/documents/opportunities/$(request.resource.data.opportunityId))
+        && request.resource.data.recruiterId == get(/databases/$(database)/documents/opportunities/$(request.resource.data.opportunityId)).data.recruiterId;
+      allow update: if isRole('recruiter')
+        && resource.data.recruiterId == request.auth.uid
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.opportunityId == resource.data.opportunityId
+        && request.resource.data.recruiterId == resource.data.recruiterId
+        && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'selected', 'rejected'];
       allow delete: if false;
     }
 
     // 7. Saved Opportunities
     match /savedOpportunities/{saveId} {
-      allow read, write: if isAuthenticated() && request.resource.data.studentId == request.auth.uid;
+      allow read: if isRole('student') && (
+        (resource == null && saveId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && resource.data.studentId == request.auth.uid)
+      );
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.opportunityId is string
+        && saveId == (request.auth.uid + '_' + request.resource.data.opportunityId);
+      allow update, delete: if isRole('student') && resource.data.studentId == request.auth.uid;
+    }
+
+    // 8. Skill Assessment Attempts (Phase 2)
+    match /assessmentAttempts/{attemptId} {
+      allow read: if isAuthenticated() && (
+        resource.data.studentId == request.auth.uid ||
+        isRole('recruiter') ||
+        isRole('institution_admin')
+      );
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 100;
+      allow update, delete: if false;
+    }
+
+    // 9. Student Digital Portfolio Documents (Phase 2)
+    match /portfolioDocuments/{docId} {
+      allow read: if isAuthenticated() && (
+        resource.data.studentId == request.auth.uid ||
+        isRole('recruiter') ||
+        isRole('institution_admin')
+      );
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.type in ['resume', 'certificate', 'internship_report', 'academic_record'];
+      allow update: if isRole('institution_admin')
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'needs_revision'];
+      allow delete: if isRole('student') && resource.data.studentId == request.auth.uid;
     }
   }
 }

@@ -7,6 +7,7 @@ import { calculateSkillMatch } from '../utils/skillMatching';
 export default function OpportunityCard({
   opportunity,
   studentSkills = [],
+  matchResult: providedMatchResult = null,
   onViewDetails,
   onApply,
   onToggleSave,
@@ -16,9 +17,11 @@ export default function OpportunityCard({
   onEdit,
   onDelete,
 }) {
-  const matchResult = studentSkills.length > 0
-    ? calculateSkillMatch(studentSkills, opportunity.requiredSkills, opportunity.preferredSkills)
-    : null;
+  const matchResult = providedMatchResult || (
+    studentSkills.length > 0
+      ? calculateSkillMatch(studentSkills, opportunity.requiredSkills, opportunity.preferredSkills)
+      : null
+  );
 
   const isHighMatch = matchResult && matchResult.matchPercentage >= 70;
 
@@ -199,13 +202,15 @@ export default function OpportunityCard({
                     <Bookmark size={16} fill={isSaved ? 'var(--primary)' : 'none'} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onViewDetails(opportunity)}
-                >
-                  Gap Analysis & Details
-                </button>
+                {onViewDetails && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onViewDetails(opportunity)}
+                  >
+                    Gap Analysis & Details
+                  </button>
+                )}
               </div>
 
               {hasApplied ? (
@@ -224,13 +229,15 @@ export default function OpportunityCard({
                   ✓ Applied
                 </span>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => onApply(opportunity)}
-                >
-                  Apply Now <ArrowRight size={14} />
-                </button>
+                onApply && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onApply(opportunity)}
+                  >
+                    Apply Now <ArrowRight size={14} />
+                  </button>
+                )
               )}
             </>
           )}

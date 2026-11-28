@@ -31,10 +31,12 @@ export default function InstitutionDashboard() {
   const [opportunities, setOpportunities] = useState([]);
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
       if (!currentUser) return;
+      setError('');
       try {
         const [profData, allStudents, allOpps, allApps] = await Promise.all([
           getInstitutionProfile(currentUser.uid),
@@ -48,6 +50,7 @@ export default function InstitutionDashboard() {
         setApplications(allApps);
       } catch (err) {
         console.error('Error loading institution dashboard:', err);
+        setError('Failed to load institution dashboard metrics. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -71,6 +74,12 @@ export default function InstitutionDashboard() {
 
   return (
     <div style={{ position: 'relative' }}>
+      {error && (
+        <div className="alert alert-danger" style={{ marginBottom: '20px' }}>
+          {error}
+        </div>
+      )}
+
       {/* College Academic Intelligence Banner */}
       <TiltCard maxTilt={4} scale={1.006} glare={true} style={{ marginBottom: '28px' }}>
         <div className="card" style={{

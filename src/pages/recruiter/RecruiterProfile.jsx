@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { getRecruiterProfile, updateRecruiterProfile } from '../../services/firestoreService';
+import { isValidSafeUrl } from '../../utils/urlValidation';
 import LoadingSpinner from '../../components/LoadingSpinner';
-import { Building, Globe, MapPin, Save, Check, FileText, Image } from 'lucide-react';
+import { Save, Check, AlertCircle } from 'lucide-react';
 
 export default function RecruiterProfile() {
   const { currentUser } = useAuth();
@@ -17,6 +18,7 @@ export default function RecruiterProfile() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -35,6 +37,7 @@ export default function RecruiterProfile() {
         }
       } catch (err) {
         console.error('Error loading recruiter profile:', err);
+        setError('Could not load company profile. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -45,18 +48,31 @@ export default function RecruiterProfile() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    if (error) setError('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    setError('');
     setSavedSuccess(false);
+
+    if (!isValidSafeUrl(formData.website)) {
+      setError('Official Website URL must be a valid http:// or https:// link.');
+      return;
+    }
+    if (!isValidSafeUrl(formData.logoURL)) {
+      setError('Company Logo URL must be a valid http:// or https:// link.');
+      return;
+    }
+
+    setSaving(true);
     try {
       await updateRecruiterProfile(currentUser.uid, formData);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 4000);
     } catch (err) {
       console.error('Error saving recruiter profile:', err);
+      setError(err?.message || 'Failed to save company profile. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -73,8 +89,14 @@ export default function RecruiterProfile() {
         </p>
       </div>
 
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
+
       {savedSuccess && (
-        <div style={{ padding: '12px 16px', backgroundColor: 'var(--success-light)', color: 'var(--success)', border: '1px solid #bbf7d0', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ padding: '12px 16px', backgroundColor: 'var(--success-light)', color: 'var(--success)', border: '1px solid var(--success-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Check size={18} /> Company profile updated successfully!
         </div>
       )}

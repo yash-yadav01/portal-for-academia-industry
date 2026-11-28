@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
@@ -24,6 +24,12 @@ export const isFirebaseConfigured = Boolean(
   firebaseConfig.projectId !== 'your_project_id'
 );
 
+export const isStorageConfigured = Boolean(
+  isFirebaseConfigured &&
+  firebaseConfig.storageBucket &&
+  !firebaseConfig.storageBucket.includes('your_')
+);
+
 let app = null;
 let auth = null;
 let db = null;
@@ -34,8 +40,18 @@ if (isFirebaseConfigured) {
   try {
     app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
     auth = getAuth(app);
+    if (typeof window !== 'undefined') {
+      setPersistence(auth, browserLocalPersistence).catch((persistenceErr) => {
+        console.warn('[Firebase] Unable to enforce local auth persistence:', persistenceErr);
+      });
+    }
     db = getFirestore(app);
-    storage = getStorage(app);
+    if (isStorageConfigured) {
+      storage = getStorage(app);
+      // Bound SDK retry loops so network/CORS/rules failures surface in ~15s instead of hanging 10 minutes at 0%
+      storage.maxUploadRetryTime = 15000;
+      storage.maxOperationRetryTime = 15000;
+    }
     googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
     console.info('[Firebase] Connected to Firebase Cloud Services.');

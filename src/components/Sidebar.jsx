@@ -16,6 +16,8 @@ import {
   Building,
   Shield,
   Zap,
+  ClipboardCheck,
+  FolderKanban,
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -66,6 +68,12 @@ export default function Sidebar() {
             </NavLink>
             <NavLink to="/student/skills" style={navItemStyle}>
               <Sparkles size={18} /> Skill Profiler & Simulator
+            </NavLink>
+            <NavLink to="/student/assessments" style={navItemStyle}>
+              <ClipboardCheck size={18} /> Skill Assessments
+            </NavLink>
+            <NavLink to="/student/portfolio" style={navItemStyle}>
+              <FolderKanban size={18} /> Digital Portfolio
             </NavLink>
             <NavLink to="/student/opportunities" style={navItemStyle}>
               <Briefcase size={18} /> Browse Opportunities

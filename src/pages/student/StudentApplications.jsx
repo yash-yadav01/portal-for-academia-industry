@@ -5,7 +5,7 @@ import { getStudentApplications, getOpportunities } from '../../services/firesto
 import ApplicationStatusBadge from '../../components/ApplicationStatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
-import { FileCheck, ArrowRight, Building, Calendar, CheckCircle2, Clock } from 'lucide-react';
+import { FileCheck, ArrowRight, Building, Calendar, AlertCircle } from 'lucide-react';
 
 const STATUS_STEPS = ['applied', 'under_review', 'shortlisted', 'interview', 'selected'];
 
@@ -14,6 +14,7 @@ export default function StudentApplications() {
   const [applications, setApplications] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -27,6 +28,7 @@ export default function StudentApplications() {
         setOpportunities(opps);
       } catch (err) {
         console.error('Error loading applications:', err);
+        setError('Could not load application history. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -50,6 +52,12 @@ export default function StudentApplications() {
           Monitor your application lifecycle across recruiter review, shortlisting, interviews, and final selection.
         </p>
       </div>
+
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
 
       {applications.length === 0 ? (
         <EmptyState
@@ -113,7 +121,7 @@ export default function StudentApplications() {
                                 height: '24px',
                                 borderRadius: '50%',
                                 backgroundColor: isDone ? 'var(--primary)' : 'var(--bg-subtle)',
-                                color: isDone ? '#ffffff' : 'var(--text-muted)',
+                                color: isDone ? 'var(--btn-primary-text)' : 'var(--text-muted)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',

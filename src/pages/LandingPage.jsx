@@ -28,7 +28,7 @@ import BackgroundEffects from '../components/BackgroundEffects';
 import ThemeToggle from '../components/ThemeToggle';
 
 export default function LandingPage() {
-  const { switchPersona, loginAsGuest, isAuthenticated, userRole } = useAuth();
+  const { isAuthenticated, userRole } = useAuth();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -44,21 +44,15 @@ export default function LandingPage() {
     };
   }, [mobileMenuOpen]);
 
-  const handleQuickDemo = async (role) => {
+  const handleRolePortalEntry = (role) => {
     setMobileMenuOpen(false);
-    try {
-      if (switchPersona) {
-        await switchPersona(role);
-      } else if (loginAsGuest) {
-        await loginAsGuest(role);
-      }
+    if (isAuthenticated && userRole === role) {
       if (role === ROLES.STUDENT) navigate('/student/dashboard');
       else if (role === ROLES.RECRUITER) navigate('/recruiter/dashboard');
       else if (role === ROLES.INSTITUTION_ADMIN) navigate('/institution/dashboard');
-    } catch (err) {
-      console.error('Quick demo error:', err);
-      navigate('/login');
+      return;
     }
+    navigate(`/login?role=${encodeURIComponent(role)}`);
   };
 
   return (
@@ -249,29 +243,29 @@ export default function LandingPage() {
 
           <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px', marginTop: '12px' }}>
             <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Radio size={13} style={{ animation: 'beaconPulse 1.8s infinite' }} /> Instant Persona Demos:
+              <Radio size={13} style={{ animation: 'beaconPulse 1.8s infinite' }} /> Role-Based Portal Access:
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
-                onClick={() => handleQuickDemo(ROLES.STUDENT)}
+                onClick={() => handleRolePortalEntry(ROLES.STUDENT)}
                 className="btn btn-secondary"
                 style={{ justifyContent: 'flex-start', padding: '10px 14px', borderRadius: '10px' }}
               >
-                <GraduationCap size={18} style={{ color: 'var(--primary)' }} /> Explore as Student
+                <GraduationCap size={18} style={{ color: 'var(--primary)' }} /> Student Portal
               </button>
               <button
-                onClick={() => handleQuickDemo(ROLES.RECRUITER)}
+                onClick={() => handleRolePortalEntry(ROLES.RECRUITER)}
                 className="btn btn-secondary"
                 style={{ justifyContent: 'flex-start', padding: '10px 14px', borderRadius: '10px' }}
               >
-                <Briefcase size={18} style={{ color: 'var(--purple)' }} /> Explore as Recruiter
+                <Briefcase size={18} style={{ color: 'var(--purple)' }} /> Recruiter / Industry Portal
               </button>
               <button
-                onClick={() => handleQuickDemo(ROLES.INSTITUTION_ADMIN)}
+                onClick={() => handleRolePortalEntry(ROLES.INSTITUTION_ADMIN)}
                 className="btn btn-secondary"
                 style={{ justifyContent: 'flex-start', padding: '10px 14px', borderRadius: '10px' }}
               >
-                <Building2 size={18} style={{ color: 'var(--success)' }} /> Explore as Academia
+                <Building2 size={18} style={{ color: 'var(--success)' }} /> Institute Admin Portal
               </button>
             </div>
           </div>
@@ -616,7 +610,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Autonomous Guest Quick Login Bar */}
+          {/* Role-Based Portal Access Bar */}
           <TiltCard maxTilt={4} scale={1.008} glare={true} style={{ maxWidth: '920px', margin: '0 auto 48px' }}>
             <div className="card" style={{
               padding: '22px 24px',
@@ -626,16 +620,16 @@ export default function LandingPage() {
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Zap size={18} style={{ color: 'var(--primary)' }} /> Quick Autonomous Evaluation / Guest Demo:
+                  <Zap size={18} style={{ color: 'var(--primary)' }} /> Role-Based Portal Access:
                 </div>
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  Test any module instantly with pre-populated real-world data
+                  Sign in or register your verified account for your role
                 </span>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: '12px' }}>
                 <button
-                  onClick={() => handleQuickDemo(ROLES.STUDENT)}
+                  onClick={() => handleRolePortalEntry(ROLES.STUDENT)}
                   className="btn btn-secondary"
                   style={{ justifyContent: 'flex-start', padding: '12px 16px', textAlign: 'left', borderRadius: '12px' }}
                 >
@@ -643,13 +637,13 @@ export default function LandingPage() {
                     <GraduationCap size={20} style={{ color: 'var(--primary)' }} />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Explore as Student</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Student Portal</div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill mapping & job applications</div>
                   </div>
                 </button>
 
                 <button
-                  onClick={() => handleQuickDemo(ROLES.RECRUITER)}
+                  onClick={() => handleRolePortalEntry(ROLES.RECRUITER)}
                   className="btn btn-secondary"
                   style={{ justifyContent: 'flex-start', padding: '12px 16px', textAlign: 'left', borderRadius: '12px' }}
                 >
@@ -657,13 +651,13 @@ export default function LandingPage() {
                     <Briefcase size={20} style={{ color: 'var(--purple)' }} />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Explore as Recruiter</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Recruiter / Industry Portal</div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Post jobs & match candidates</div>
                   </div>
                 </button>
 
                 <button
-                  onClick={() => handleQuickDemo(ROLES.INSTITUTION_ADMIN)}
+                  onClick={() => handleRolePortalEntry(ROLES.INSTITUTION_ADMIN)}
                   className="btn btn-secondary"
                   style={{ justifyContent: 'flex-start', padding: '12px 16px', textAlign: 'left', borderRadius: '12px' }}
                 >
@@ -671,7 +665,7 @@ export default function LandingPage() {
                     <Building2 size={20} style={{ color: 'var(--success)' }} />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Explore as Academia</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Institute Admin Portal</div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill gap matrix & placement stats</div>
                   </div>
                 </button>

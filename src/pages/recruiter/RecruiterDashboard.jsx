@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   getRecruiterProfile,
   getOpportunities,
   getRecruiterApplications,
+  getAllStudents,
+  updateApplicationStatus,
+  deleteOpportunity,
 } from '../../services/firestoreService';
+import { calculateSkillMatch } from '../../utils/skillMatching';
 import OpportunityCard from '../../components/OpportunityCard';
 import CandidateCard from '../../components/CandidateCard';
+import Modal from '../../components/Modal';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
 import TiltCard from '../../components/TiltCard';
@@ -15,37 +20,42 @@ import {
   Briefcase,
   Users,
   PlusCircle,
-  TrendingUp,
   UserCheck,
-  Building2,
-  Sparkles,
   ArrowRight,
-  Target,
   Radio,
   Cpu,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function RecruiterDashboard() {
   const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [opportunities, setOpportunities] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     async function loadData() {
       if (!currentUser) return;
       try {
-        const [profData, opps, apps] = await Promise.all([
+        const [profData, opps, apps, allStudents] = await Promise.all([
           getRecruiterProfile(currentUser.uid),
           getOpportunities({ recruiterId: currentUser.uid }),
           getRecruiterApplications(currentUser.uid),
+          getAllStudents(),
         ]);
         setProfile(profData);
-        setOpportunities(opps);
+        setOpportunities(opps || []);
         setApplications(apps || []);
+        setStudents(allStudents || []);
       } catch (err) {
         console.error('Error loading recruiter dashboard:', err);
+        setError('Could not load recruiter dashboard data. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -53,14 +63,52 @@ export default function RecruiterDashboard() {
     loadData();
   }, [currentUser]);
 
+  const handleStatusChange = async (appId, newStatus) => {
+    setError('');
+    try {
+      const updated = await updateApplicationStatus(appId, newStatus);
+      if (updated) {
+        setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: newStatus } : a));
+      }
+    } catch (err) {
+      console.error('Error updating application status:', err);
+      setError('Failed to update applicant status. Please try again.');
+    }
+  };
+
+  const confirmDeleteOpportunity = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await deleteOpportunity(deleteTarget.id);
+      setOpportunities(prev => prev.filter(o => o.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (err) {
+      console.error('Error deleting opportunity:', err);
+      setError('Failed to delete opportunity. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (loading) return <LoadingSpinner text="Initializing AI talent command center..." />;
 
   const shortlistedCount = applications.filter(a =>
     ['shortlisted', 'interview', 'selected'].includes(a.status?.toLowerCase())
   ).length;
 
+  const studentMap = new Map(students.map(s => [s.uid, s]));
+  const oppMap = new Map(opportunities.map(o => [o.id, o]));
+
   return (
     <div style={{ position: 'relative' }}>
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
+
       {/* HUD Welcome Banner */}
       <TiltCard maxTilt={4} scale={1.006} glare={true} style={{ marginBottom: '28px' }}>
         <div className="card" style={{
@@ -72,10 +120,10 @@ export default function RecruiterDashboard() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--purple)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>
-                <Radio size={14} style={{ color: 'var(--purple)', animation: 'beaconPulse 1.8s infinite' }} /> AI Talent Command Center Live
+                <Radio size={14} style={{ color: 'var(--purple)', animation: 'beaconPulse 1.8s infinite' }} /> Talent Command Center Live
               </div>
               <h2 style={{ fontSize: '1.75rem', color: 'var(--text-main)', marginBottom: '6px', fontWeight: 800 }}>
-                Welcome, {profile?.companyName || 'Recruiter'}! 🏢
+                Welcome, {profile?.companyName || 'Recruiter'}!
               </h2>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
                 {profile?.industry ? `${profile.industry} • ${profile.location || 'Pan-India'}` : 'Manage active talent pipelines and evaluate candidates with algorithmic skill matching.'}
@@ -147,7 +195,7 @@ export default function RecruiterDashboard() {
         </TiltCard>
       </div>
 
-      {/* Recent Candidate Applications Section with CandidateCard */}
+      {/* Recent Candidate Applications Section with hydrated CandidateCard */}
       <div style={{ marginBottom: '36px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
           <div>
@@ -171,24 +219,23 @@ export default function RecruiterDashboard() {
           />
         ) : (
           <div className="grid-2">
-            {applications.slice(0, 4).map(app => (
-              <CandidateCard
-                key={app.id}
-                candidate={{
-                  name: app.studentName || 'Candidate',
-                  email: app.studentEmail,
-                  collegeName: app.studentCollege,
-                  degree: app.studentDegree,
-                  branch: app.studentBranch,
-                  skills: app.studentSkills || [],
-                }}
-                opportunityTitle={app.opportunityTitle}
-                matchScore={app.skillMatchPercentage || 80}
-                matchedSkills={app.matchedSkills || []}
-                missingSkills={app.missingSkills || []}
-                status={app.status}
-              />
-            ))}
+            {applications.slice(0, 4).map(app => {
+              const student = studentMap.get(app.studentId) || { uid: app.studentId, name: 'Candidate' };
+              const opp = oppMap.get(app.opportunityId);
+              const matchResult = opp
+                ? calculateSkillMatch(student.skills || [], opp.requiredSkills, opp.preferredSkills)
+                : null;
+
+              return (
+                <CandidateCard
+                  key={app.id}
+                  student={student}
+                  application={app}
+                  matchResult={matchResult}
+                  onStatusChange={handleStatusChange}
+                />
+              );
+            })}
           </div>
         )}
       </div>
@@ -211,9 +258,9 @@ export default function RecruiterDashboard() {
           <EmptyState
             icon={Briefcase}
             title="No opportunities published yet"
-            description="Create your first job or internship posting to start receiving AI-ranked candidate profiles."
+            description="Create your first job or internship posting to start receiving matched candidate profiles."
             actionText="Post New Opportunity"
-            onAction={() => window.location.href = '/recruiter/opportunities/create'}
+            onAction={() => navigate('/recruiter/opportunities/create')}
           />
         ) : (
           <div className="grid-2">
@@ -221,12 +268,48 @@ export default function RecruiterDashboard() {
               <OpportunityCard
                 key={opp.id}
                 opportunity={opp}
-                isRecruiterView={true}
+                showRecruiterControls={true}
+                onEdit={(selected) => navigate(`/recruiter/opportunities?edit=${selected.id}`)}
+                onDelete={() => setDeleteTarget(opp)}
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <Modal
+          isOpen={Boolean(deleteTarget)}
+          onClose={() => !deleting && setDeleteTarget(null)}
+          title="Delete Opportunity"
+          maxWidth="460px"
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmDeleteOpportunity}
+                disabled={deleting}
+              >
+                {deleting ? 'Deleting...' : 'Delete Posting'}
+              </button>
+            </>
+          }
+        >
+          <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+            Are you sure you want to permanently remove <strong style={{ color: 'var(--text-main)' }}>{deleteTarget.title}</strong>? Existing applications will no longer link to an active posting.
+          </p>
+        </Modal>
+      )}
     </div>
   );
 }

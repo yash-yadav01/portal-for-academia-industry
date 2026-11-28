@@ -9,9 +9,11 @@ export default function SkillGapAnalysis() {
   const [students, setStudents] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
+      setError('');
       try {
         const [allStudents, allOpps] = await Promise.all([
           getAllStudents(),
@@ -21,6 +23,7 @@ export default function SkillGapAnalysis() {
         setOpportunities(allOpps);
       } catch (err) {
         console.error(err);
+        setError('Failed to load skill gap analysis data. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -48,12 +51,18 @@ export default function SkillGapAnalysis() {
   // Overall readiness average
   const avgReadiness = gapAnalysis.length > 0
     ? Math.round(gapAnalysis.reduce((acc, g) => acc + g.readinessRatio, 0) / gapAnalysis.length)
-    : 100;
+    : 0;
 
   return (
     <div>
+      {error && (
+        <div className="alert alert-danger" style={{ marginBottom: '20px' }}>
+          {error}
+        </div>
+      )}
+
       <div style={{ marginBottom: '28px' }}>
-        <h2 style={{ fontSize: '1.5rem', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <h2 style={{ fontSize: '1.5rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <BarChart3 style={{ color: 'var(--success)' }} /> Academia–Industry Skill Gap Intelligence Matrix
         </h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
@@ -68,7 +77,7 @@ export default function SkillGapAnalysis() {
             <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Overall Employability Readiness
             </div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: avgReadiness >= 70 ? '#34d399' : '#fbbf24', fontFamily: 'var(--font-heading)' }}>
+            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: avgReadiness >= 70 ? 'var(--success)' : 'var(--warning)', fontFamily: 'var(--font-heading)' }}>
               {avgReadiness}%
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -82,7 +91,7 @@ export default function SkillGapAnalysis() {
             <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Critical Skill Deficits
             </div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: '#f87171', fontFamily: 'var(--font-heading)' }}>
+            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: 'var(--danger)', fontFamily: 'var(--font-heading)' }}>
               {deficitSkills.length}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -96,7 +105,7 @@ export default function SkillGapAnalysis() {
             <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Market Matched Skills
             </div>
-            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: '#38bdf8', fontFamily: 'var(--font-heading)' }}>
+            <div style={{ fontSize: '1.9rem', fontWeight: 800, color: 'var(--primary)', fontFamily: 'var(--font-heading)' }}>
               {gapAnalysis.filter(g => g.gap === 0 && g.demandCount > 0).length}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
@@ -110,22 +119,22 @@ export default function SkillGapAnalysis() {
       <div className="grid-2" style={{ marginBottom: '32px' }}>
         {/* Most Common Student Skills */}
         <div className="card">
-          <h3 style={{ fontSize: '1.15rem', color: '#ffffff', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h3 style={{ fontSize: '1.15rem', color: 'var(--text-main)', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <CheckCircle2 size={18} style={{ color: 'var(--primary)' }} /> Most Common Student Skills (Supply)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {topSuppliedSkills.map(item => (
               <div key={item.skill}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 600, color: '#f8fafc' }}>{item.displayName}</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{item.displayName}</span>
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{item.supplyCount} students proficient</span>
                 </div>
-                <div style={{ height: '7px', backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '9999px', overflow: 'hidden' }}>
+                <div style={{ height: '7px', backgroundColor: 'var(--bg-subtle)', borderRadius: '9999px', overflow: 'hidden' }}>
                   <div style={{
                     height: '100%',
                     width: `${Math.min(100, (item.supplyCount / Math.max(1, students.length)) * 100)}%`,
-                    backgroundColor: '#38bdf8',
-                    boxShadow: '0 0 10px #38bdf8'
+                    backgroundColor: 'var(--primary)',
+                    boxShadow: '0 0 10px var(--primary-glow)'
                   }} />
                 </div>
               </div>
@@ -135,22 +144,22 @@ export default function SkillGapAnalysis() {
 
         {/* Top Demanded Industry Skills */}
         <div className="card">
-          <h3 style={{ fontSize: '1.15rem', color: '#ffffff', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <h3 style={{ fontSize: '1.15rem', color: 'var(--text-main)', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <TrendingUp size={18} style={{ color: 'var(--purple)' }} /> Most Demanded Industry Skills (Market)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {topDemandedSkills.map(item => (
               <div key={item.skill}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 600, color: '#f8fafc' }}>{item.displayName}</span>
-                  <span style={{ color: '#c084fc', fontWeight: 600, fontSize: '0.8rem' }}>{item.demandCount} job postings</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{item.displayName}</span>
+                  <span style={{ color: 'var(--purple)', fontWeight: 600, fontSize: '0.8rem' }}>{item.demandCount} job postings</span>
                 </div>
-                <div style={{ height: '7px', backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '9999px', overflow: 'hidden' }}>
+                <div style={{ height: '7px', backgroundColor: 'var(--bg-subtle)', borderRadius: '9999px', overflow: 'hidden' }}>
                   <div style={{
                     height: '100%',
                     width: `${Math.min(100, (item.demandCount / Math.max(1, opportunities.length)) * 100)}%`,
-                    backgroundColor: '#a855f7',
-                    boxShadow: '0 0 10px #a855f7'
+                    backgroundColor: 'var(--purple)',
+                    boxShadow: '0 0 10px var(--purple-glow)'
                   }} />
                 </div>
               </div>
@@ -163,7 +172,7 @@ export default function SkillGapAnalysis() {
       <div className="card">
         <div className="card-header">
           <div>
-            <h3 style={{ fontSize: '1.2rem', color: '#ffffff' }}>Comprehensive Skill Deficit & Readiness Matrix</h3>
+            <h3 style={{ fontSize: '1.2rem', color: 'var(--text-main)' }}>Comprehensive Skill Deficit & Readiness Matrix</h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
               Full cross-tabulation of market demand vs institutional student talent
             </p>
@@ -185,38 +194,38 @@ export default function SkillGapAnalysis() {
             <tbody>
               {gapAnalysis.map(item => (
                 <tr key={item.skill}>
-                  <td style={{ fontWeight: 600, color: '#f8fafc' }}>{item.displayName}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>{item.displayName}</td>
                   <td>
-                    <span style={{ color: '#c084fc', fontWeight: 600 }}>
+                    <span style={{ color: 'var(--purple)', fontWeight: 600 }}>
                       {item.demandCount} postings
                     </span>
                   </td>
                   <td>
-                    <span style={{ color: '#38bdf8', fontWeight: 600 }}>
+                    <span style={{ color: 'var(--primary)', fontWeight: 600 }}>
                       {item.supplyCount} students
                     </span>
                   </td>
                   <td>
                     {item.gap > 0 ? (
-                      <span style={{ color: '#fda4af', backgroundColor: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.3)', padding: '3px 10px', borderRadius: '6px', fontWeight: 700, fontSize: '0.8rem' }}>
+                      <span style={{ color: 'var(--danger)', backgroundColor: 'var(--danger-light)', border: '1px solid var(--danger-glow)', padding: '3px 10px', borderRadius: '6px', fontWeight: 700, fontSize: '0.8rem' }}>
                         Deficit: -{item.gap}
                       </span>
                     ) : (
-                      <span style={{ color: '#6ee7b7', backgroundColor: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '3px 10px', borderRadius: '6px', fontWeight: 700, fontSize: '0.8rem' }}>
+                      <span style={{ color: 'var(--success)', backgroundColor: 'var(--success-light)', border: '1px solid var(--success-glow)', padding: '3px 10px', borderRadius: '6px', fontWeight: 700, fontSize: '0.8rem' }}>
                         Adequate / Surplus
                       </span>
                     )}
                   </td>
                   <td style={{ width: '180px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ flex: 1, height: '6px', backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '9999px', overflow: 'hidden' }}>
+                      <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--bg-subtle)', borderRadius: '9999px', overflow: 'hidden' }}>
                         <div style={{
                           height: '100%',
                           width: `${item.readinessRatio}%`,
-                          backgroundColor: item.readinessRatio >= 70 ? '#10b981' : item.readinessRatio >= 40 ? '#f59e0b' : '#f43f5e'
+                          backgroundColor: item.readinessRatio >= 70 ? 'var(--success)' : item.readinessRatio >= 40 ? 'var(--warning)' : 'var(--danger)'
                         }} />
                       </div>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#f8fafc' }}>{item.readinessRatio}%</span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>{item.readinessRatio}%</span>
                     </div>
                   </td>
                   <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>

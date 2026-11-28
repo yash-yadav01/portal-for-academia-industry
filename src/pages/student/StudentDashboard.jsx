@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   getStudentProfile,
   getOpportunities,
   getStudentApplications,
   getSavedOpportunities,
+  toggleSaveOpportunity,
 } from '../../services/firestoreService';
 import { calculateSkillMatch } from '../../utils/skillMatching';
 import OpportunityCard from '../../components/OpportunityCard';
@@ -19,19 +20,22 @@ import {
   Bookmark,
   TrendingUp,
   ArrowRight,
-  Target,
   Zap,
   Radio,
-  Layers,
+  AlertCircle,
+  ClipboardCheck,
+  FolderKanban,
 } from 'lucide-react';
 
 export default function StudentDashboard() {
   const { currentUser } = useAuth();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [opportunities, setOpportunities] = useState([]);
   const [applications, setApplications] = useState([]);
   const [saved, setSaved] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -49,6 +53,7 @@ export default function StudentDashboard() {
         setSaved(savedOpps);
       } catch (err) {
         console.error('Error loading student dashboard:', err);
+        setError('Could not load dashboard data. Please refresh and try again.');
       } finally {
         setLoading(false);
       }
@@ -56,9 +61,25 @@ export default function StudentDashboard() {
     loadData();
   }, [currentUser]);
 
+  const handleToggleSave = async (oppId) => {
+    if (!currentUser) return;
+    try {
+      const isSavedNow = await toggleSaveOpportunity(currentUser.uid, oppId);
+      if (isSavedNow) {
+        setSaved(prev => [...prev, { studentId: currentUser.uid, opportunityId: oppId }]);
+      } else {
+        setSaved(prev => prev.filter(s => s.opportunityId !== oppId));
+      }
+    } catch (err) {
+      console.error('Error toggling bookmark:', err);
+      setError('Failed to update saved opportunity bookmark.');
+    }
+  };
+
   if (loading) return <LoadingSpinner text="Connecting to personal career telemetry..." />;
 
   const studentSkills = profile?.skills || [];
+  const oppMap = new Map(opportunities.map(o => [o.id, o]));
 
   // Match ranking algorithm
   const opportunitiesWithMatch = opportunities.map(opp => ({
@@ -72,10 +93,15 @@ export default function StudentDashboard() {
   // Compute average readiness score across postings
   const avgReadiness = opportunitiesWithMatch.length > 0
     ? Math.round(opportunitiesWithMatch.slice(0, 5).reduce((acc, curr) => acc + curr.match.matchPercentage, 0) / Math.min(5, opportunitiesWithMatch.length))
-    : 75;
+    : 0;
 
   return (
     <div style={{ position: 'relative' }}>
+      {error && (
+        <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
       {/* Career Cockpit Telemetry Welcome Banner */}
       <TiltCard maxTilt={4} scale={1.006} glare={true} style={{ marginBottom: '28px' }}>
         <div className="card" style={{
@@ -146,9 +172,12 @@ export default function StudentDashboard() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <Link to="/student/skills" className="btn btn-outline" style={{ borderRadius: '10px' }}>
-                  <Sparkles size={16} /> Update Skills
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <Link to="/student/assessments" className="btn btn-outline" style={{ borderRadius: '10px' }}>
+                  <ClipboardCheck size={16} /> Skill Assessments
+                </Link>
+                <Link to="/student/portfolio" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                  <FolderKanban size={16} /> Digital Portfolio
                 </Link>
                 <Link to="/student/opportunities" className="btn btn-primary" style={{ borderRadius: '10px' }}>
                   <Briefcase size={16} /> Explore Open Roles
@@ -273,7 +302,13 @@ export default function StudentDashboard() {
               <OpportunityCard
                 key={opp.id}
                 opportunity={opp}
+                studentSkills={studentSkills}
                 matchResult={opp.match}
+                hasApplied={applications.some(a => a.opportunityId === opp.id)}
+                isSaved={saved.some(s => s.opportunityId === opp.id)}
+                onToggleSave={handleToggleSave}
+                onViewDetails={(selected) => navigate(`/student/opportunities?highlight=${selected.id}`)}
+                onApply={(selected) => navigate(`/student/opportunities?apply=${selected.id}`)}
               />
             ))}
           </div>
@@ -310,35 +345,46 @@ export default function StudentDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {applications.slice(0, 4).map(app => (
-                  <tr key={app.id}>
-                    <td>
-                      <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{app.opportunityTitle}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{app.companyName}</div>
-                    </td>
-                    <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                      {app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : 'Recent'}
-                    </td>
-                    <td>
-                      <span style={{
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
-                        backgroundColor: 'var(--primary-light)',
-                        color: 'var(--primary)',
-                        border: '1px solid var(--border-color)'
-                      }}>
-                        {app.skillMatchPercentage}% Match
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge badge-${app.status?.toLowerCase().replace(' ', '_') || 'applied'}`}>
-                        {app.status || 'Applied'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {applications.slice(0, 4).map(app => {
+                  const opp = oppMap.get(app.opportunityId);
+                  const matchPct = opp
+                    ? calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills).matchPercentage
+                    : null;
+
+                  return (
+                    <tr key={app.id}>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>
+                          {opp?.title || app.opportunityTitle || 'Opportunity'}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          {opp?.companyName || app.companyName || 'Recruiting Partner'}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        {app.appliedAt ? new Date(app.appliedAt).toLocaleDateString() : 'Recent'}
+                      </td>
+                      <td>
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          backgroundColor: 'var(--primary-light)',
+                          color: 'var(--primary)',
+                          border: '1px solid var(--border-color)'
+                        }}>
+                          {matchPct !== null ? `${matchPct}% Match` : '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge badge-${app.status?.toLowerCase().replace(' ', '_') || 'applied'}`}>
+                          {app.status || 'Applied'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

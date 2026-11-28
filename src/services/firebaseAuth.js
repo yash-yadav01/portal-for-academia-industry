@@ -1,23 +1,113 @@
 import {
   signInWithPopup,
-  signInAnonymously,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  fetchSignInMethodsForEmail,
+  sendPasswordResetEmail,
+  updateProfile,
+  deleteUser,
   signOut as firebaseSignOut,
   onAuthStateChanged,
 } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured } from './firebase';
-import { MOCK_USERS } from './mockData';
 
-const LOCAL_STORAGE_USER_KEY = 'sih_portal_user';
+export function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
 
 /**
- * Signs in with Google using Firebase Authentication popup
+ * Maps Firebase Auth & RBAC error codes to clear user-facing messages
+ */
+export function getReadableAuthError(error) {
+  if (!error) return 'An unexpected authentication error occurred.';
+
+  const code = error.code || '';
+  switch (code) {
+    case 'auth/google-account-exists':
+      return error.message || 'This email is linked to Google Sign-In and has no password set. Click "Continue with Google Workspace" above to sign in.';
+    case 'auth/email-already-in-use':
+      return 'This email address is already registered. Please sign in instead—or use "Continue with Google Workspace" if you previously signed in with Google.';
+    case 'auth/invalid-email':
+      return 'Invalid email address format. Please check and try again.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please use at least 6 characters.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Incorrect email or password. Please verify your credentials, use "Forgot password?" to reset it, or click "Continue with Google Workspace" if this email uses Google Sign-In.';
+    case 'auth/too-many-requests':
+      return 'Too many failed sign-in attempts. Please wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while connecting to Firebase. Please check your internet connection.';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completing authentication.';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site.';
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not enabled in Firebase Console. Enable it under Authentication > Sign-in method.';
+    case 'auth/unauthorized-admin':
+      return error.message || 'Unauthorized role access: Your email is not authorized for Institute Admin registration.';
+    case 'auth/invalid-admin-code':
+      return error.message || 'Invalid Institution Authorization Code.';
+    case 'auth/role-mismatch':
+      return error.message || 'Unauthorized role access for this account.';
+    case 'permission-denied':
+      return 'Unauthorized role access: Permission denied by database security rules.';
+    default:
+      if (error.message && error.message.includes('Missing or insufficient permissions')) {
+        return 'Unauthorized role access: Permission denied by database security rules.';
+      }
+      return error.message || 'Authentication failed. Please try again.';
+  }
+}
+
+function assertFirebaseAuthReady() {
+  if (!isFirebaseConfigured || !auth) {
+    const err = new Error(
+      'Firebase Authentication is not configured. Add your VITE_FIREBASE_* credentials to .env to enable real user registration and login.'
+    );
+    err.code = 'auth/firebase-not-configured';
+    throw err;
+  }
+}
+
+function normalizeFirebaseUser(firebaseUser, fallbackName = '') {
+  return {
+    uid: firebaseUser.uid,
+    name: firebaseUser.displayName || fallbackName || 'Authenticated User',
+    email: normalizeEmail(firebaseUser.email || ''),
+    photoURL: firebaseUser.photoURL || '',
+  };
+}
+
+export async function getSignInMethodsForEmail(email) {
+  if (!isFirebaseConfigured || !auth) return [];
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) return [];
+  try {
+    return await fetchSignInMethodsForEmail(auth, normalizedEmail);
+  } catch {
+    return [];
+  }
+}
+
+async function maybeThrowGoogleProviderHint(normalizedEmail, originalError) {
+  const methods = await getSignInMethodsForEmail(normalizedEmail);
+  if (methods.includes('google.com') && !methods.includes('password')) {
+    const err = new Error(
+      'This email is already linked to a Google Sign-In account and has no password set. Click "Continue with Google Workspace" above to sign in.'
+    );
+    err.code = 'auth/google-account-exists';
+    throw err;
+  }
+  throw originalError;
+}
+
+/**
+ * Signs in with Google using Firebase Authentication popup (existing Google OAuth preserved)
  */
 export async function signInWithGoogle() {
-  if (!isFirebaseConfigured || !auth) {
-    console.warn('[Auth] Firebase not configured. Falling back to autonomous demo student login.');
-    return signInAsGuestPersona('student');
-  }
-
+  assertFirebaseAuthReady();
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
@@ -28,47 +118,85 @@ export async function signInWithGoogle() {
 }
 
 /**
- * Signs in anonymously via Firebase Auth (Guest Mode)
+ * Registers a real user with Email & Password in Firebase Auth
  */
-export async function signInGuestAnonymously(role = 'student') {
-  if (isFirebaseConfigured && auth) {
-    try {
-      const result = await signInAnonymously(auth);
-      const guestUser = {
-        uid: result.user.uid,
-        name: `Guest (${role})`,
-        email: `guest_${result.user.uid.slice(0, 5)}@portal.guest`,
-        photoURL: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop',
-        role,
-        isGuest: true,
-      };
-      localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(guestUser));
-      return guestUser;
-    } catch (error) {
-      console.warn('[Auth] Anonymous Firebase sign-in failed, using mock guest:', error);
-      return signInAsGuestPersona(role);
+export async function registerWithEmailPassword({ name, email, password }) {
+  assertFirebaseAuthReady();
+  const trimmedName = (name || '').trim();
+  const normalizedEmail = normalizeEmail(email);
+
+  let credential;
+  try {
+    credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+  } catch (error) {
+    if (error?.code === 'auth/email-already-in-use') {
+      await maybeThrowGoogleProviderHint(normalizedEmail, error);
     }
-  } else {
-    return signInAsGuestPersona(role);
+    throw error;
+  }
+
+  if (trimmedName) {
+    await updateProfile(credential.user, { displayName: trimmedName });
+  }
+
+  return {
+    firebaseUser: credential.user,
+    normalizedUser: normalizeFirebaseUser(credential.user, trimmedName),
+  };
+}
+
+/**
+ * Signs in an existing user with Email & Password in Firebase Auth
+ */
+export async function loginWithEmailPassword({ email, password }) {
+  assertFirebaseAuthReady();
+  const normalizedEmail = normalizeEmail(email);
+  try {
+    const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+    return normalizeFirebaseUser(credential.user);
+  } catch (error) {
+    if (
+      error?.code === 'auth/invalid-credential' ||
+      error?.code === 'auth/wrong-password' ||
+      error?.code === 'auth/user-not-found'
+    ) {
+      await maybeThrowGoogleProviderHint(normalizedEmail, error);
+    }
+    throw error;
   }
 }
 
 /**
- * Fast autonomous persona switcher for hackathons, testing & evaluations
- * @param {'student' | 'recruiter' | 'institution_admin'} role
+ * Sends a Firebase password reset email for an existing account
  */
-export async function signInAsGuestPersona(role = 'student') {
-  const persona = MOCK_USERS.find(u => u.role === role) || MOCK_USERS[0];
-  const user = {
-    ...persona,
-    isGuest: true,
-  };
-  localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(user));
-  return user;
+export async function resetPasswordWithEmail(email) {
+  assertFirebaseAuthReady();
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) {
+    const err = new Error('Please enter your email address first.');
+    err.code = 'auth/invalid-email';
+    throw err;
+  }
+  await sendPasswordResetEmail(auth, normalizedEmail);
 }
 
 /**
- * Signs out current user
+ * Rolls back a newly created Firebase Auth user if role authorization or profile creation fails
+ */
+export async function rollbackFailedRegistration(firebaseUser) {
+  if (!firebaseUser) return;
+  try {
+    await deleteUser(firebaseUser);
+  } catch (deleteErr) {
+    console.warn('[Auth] Could not delete incomplete registration user, signing out instead:', deleteErr);
+    try {
+      await firebaseSignOut(auth);
+    } catch (_) {}
+  }
+}
+
+/**
+ * Signs out current user from Firebase Auth
  */
 export async function logOutUser() {
   if (isFirebaseConfigured && auth) {
@@ -78,50 +206,22 @@ export async function logOutUser() {
       console.error('[Auth] Signout error:', e);
     }
   }
-  localStorage.removeItem(LOCAL_STORAGE_USER_KEY);
 }
 
 /**
- * Subscribes to auth state changes
+ * Subscribes to real Firebase Auth state changes (session persists across refresh)
  */
 export function subscribeToAuthChanges(callback) {
-  // Check if we have a persisted mock/guest user in localStorage
-  const localSaved = localStorage.getItem(LOCAL_STORAGE_USER_KEY);
-  if (localSaved) {
-    try {
-      const parsed = JSON.parse(localSaved);
-      callback(parsed);
-    } catch (e) {
-      callback(null);
-    }
-  }
-
   if (isFirebaseConfigured && auth) {
     return onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
-        // If not a guest persona override
-        const local = localStorage.getItem(LOCAL_STORAGE_USER_KEY);
-        if (local) {
-          try {
-            const parsed = JSON.parse(local);
-            callback(parsed);
-            return;
-          } catch (e) {}
-        }
-        callback({
-          uid: firebaseUser.uid,
-          name: firebaseUser.displayName || 'Authenticated User',
-          email: firebaseUser.email,
-          photoURL: firebaseUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop',
-          role: null, // Will be resolved from firestoreService
-        });
-      } else if (!localSaved) {
+        callback(normalizeFirebaseUser(firebaseUser));
+      } else {
         callback(null);
       }
     });
-  } else if (!localSaved) {
-    callback(null);
   }
 
+  callback(null);
   return () => {};
 }

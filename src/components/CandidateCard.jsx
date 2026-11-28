@@ -4,6 +4,7 @@ import SkillMatchCard from './SkillMatchCard';
 import ApplicationStatusBadge from './ApplicationStatusBadge';
 import { APPLICATION_STATUS } from '../constants';
 import TiltCard from './TiltCard';
+import { sanitizeSafeUrl } from '../utils/urlValidation';
 
 export default function CandidateCard({
   student,
@@ -14,6 +15,8 @@ export default function CandidateCard({
 }) {
   const matchPct = matchResult?.matchPercentage || 0;
   const isHighMatch = matchPct >= 70;
+  const safePhotoUrl = sanitizeSafeUrl(student?.photoURL);
+  const safeResumeUrl = sanitizeSafeUrl(student?.resumeURL);
 
   return (
     <TiltCard maxTilt={6} scale={1.01} glare={true} style={{ height: '100%' }}>
@@ -45,8 +48,8 @@ export default function CandidateCard({
               overflow: 'hidden',
               flexShrink: 0
             }}>
-              {student?.photoURL ? (
-                <img src={student.photoURL} alt={student.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {safePhotoUrl ? (
+                <img src={safePhotoUrl} alt={student?.name || 'Candidate'} referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <User size={24} />
               )}
@@ -150,9 +153,9 @@ export default function CandidateCard({
           gap: '10px'
         }}>
           <div>
-            {student?.resumeURL ? (
+            {safeResumeUrl ? (
               <a
-                href={student.resumeURL}
+                href={safeResumeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-secondary btn-sm"
