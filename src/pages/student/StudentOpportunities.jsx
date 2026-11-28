@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   getOpportunities,
@@ -9,14 +9,14 @@ import {
   getSavedOpportunities,
   toggleSaveOpportunity,
 } from '../../services/firestoreService';
-import { calculateSkillMatch } from '../../utils/skillMatching';
+import { calculateSkillMatch, evaluateOpportunityEligibility } from '../../utils/skillMatching';
 import OpportunityCard from '../../components/OpportunityCard';
 import OpportunityFilters from '../../components/OpportunityFilters';
 import SkillMatchCard from '../../components/SkillMatchCard';
 import Modal from '../../components/Modal';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
-import { Briefcase, Send, Bookmark, MapPin, Clock, DollarSign, Calendar, AlertCircle } from 'lucide-react';
+import { Briefcase, Send, Bookmark, MapPin, Clock, DollarSign, Calendar, AlertCircle, ShieldAlert } from 'lucide-react';
 
 export default function StudentOpportunities() {
   const { currentUser } = useAuth();
@@ -32,6 +32,7 @@ export default function StudentOpportunities() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState('all');
   const [minMatch, setMinMatch] = useState(0);
+  const [eligibilityFilter, setEligibilityFilter] = useState('all');
 
   // Detail / Skill Gap Modal State
   const [activeOpportunity, setActiveOpportunity] = useState(null);
@@ -73,13 +74,25 @@ export default function StudentOpportunities() {
 
   const handleApply = async (opp) => {
     if (!currentUser) return;
-    setApplying(true);
     setApplyFeedback(null);
+
+    const eligCheck = evaluateOpportunityEligibility(studentProfile, opp);
+    if (!eligCheck.isEligible) {
+      setApplyFeedback({
+        type: 'error',
+        message: `Application blocked: ${eligCheck.reasons.join('; ') || 'Academic eligibility criteria not met.'}`,
+      });
+      return;
+    }
+
+    setApplying(true);
     try {
       const newApp = await applyToOpportunity({
         studentId: currentUser.uid,
         opportunityId: opp.id,
         recruiterId: opp.recruiterId,
+        studentProfile,
+        opportunity: opp,
       });
       setApplications(prev => (
         prev.some(a => a.opportunityId === opp.id) ? prev : [...prev, newApp]
@@ -93,7 +106,7 @@ export default function StudentOpportunities() {
     } catch (err) {
       setApplyFeedback({
         type: 'error',
-        message: 'Failed to submit application. Please try again.',
+        message: err?.message || 'Failed to submit application. Please try again.',
       });
     } finally {
       setApplying(false);
@@ -123,7 +136,10 @@ export default function StudentOpportunities() {
   // Filter and compute matches
   const filteredOpportunities = opportunities
     .map(opp => {
-      const match = calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills);
+      const match = calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills, {
+        studentProfile,
+        opportunity: opp,
+      });
       return { ...opp, match };
     })
     .filter(opp => {
@@ -133,6 +149,10 @@ export default function StudentOpportunities() {
       }
       // Min match score filter
       if (minMatch > 0 && opp.match.matchPercentage < minMatch) {
+        return false;
+      }
+      // Eligibility filter
+      if (eligibilityFilter === 'eligible' && !opp.match.eligibility?.isEligible) {
         return false;
       }
       // Search query filter
@@ -148,19 +168,23 @@ export default function StudentOpportunities() {
 
   // Active opportunity match calculation for Modal
   const activeMatch = activeOpportunity
-    ? calculateSkillMatch(studentSkills, activeOpportunity.requiredSkills, activeOpportunity.preferredSkills)
+    ? calculateSkillMatch(studentSkills, activeOpportunity.requiredSkills, activeOpportunity.preferredSkills, {
+        studentProfile,
+        opportunity: activeOpportunity,
+      })
     : null;
 
   const hasAppliedActive = activeOpportunity
     ? applications.some(a => a.opportunityId === activeOpportunity.id)
     : false;
+  const isActiveIneligible = activeMatch?.eligibility?.status === 'ineligible';
 
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '1.4rem' }}>Browse Internships & Placement Opportunities</h2>
+        <h2 style={{ fontSize: '1.4rem' }}>Browse Internships, Apprenticeships & Live Projects</h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-          Discover industry opportunities mapped against your technical skill profile.
+          Discover industry opportunities mapped against your technical skill profile and academic eligibility.
         </p>
       </div>
 
@@ -179,6 +203,8 @@ export default function StudentOpportunities() {
         minMatch={minMatch}
         onMinMatchChange={setMinMatch}
         showMatchFilter={studentSkills.length > 0}
+        eligibilityFilter={eligibilityFilter}
+        onEligibilityFilterChange={setEligibilityFilter}
       />
 
       {/* Grid of Opportunities */}
@@ -194,6 +220,8 @@ export default function StudentOpportunities() {
               key={opp.id}
               opportunity={opp}
               studentSkills={studentSkills}
+              studentProfile={studentProfile}
+              matchResult={opp.match}
               hasApplied={applications.some(a => a.opportunityId === opp.id)}
               isSaved={savedList.some(s => s.opportunityId === opp.id)}
               onViewDetails={() => {
@@ -233,16 +261,43 @@ export default function StudentOpportunities() {
               ) : (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className={isActiveIneligible ? 'btn btn-secondary' : 'btn btn-primary'}
                   onClick={() => handleApply(activeOpportunity)}
-                  disabled={applying}
+                  disabled={applying || isActiveIneligible}
                 >
-                  <Send size={15} /> {applying ? 'Submitting Application...' : 'Confirm & Apply'}
+                  <Send size={15} /> {isActiveIneligible ? 'Eligibility Criteria Not Met' : applying ? 'Submitting Application...' : 'Confirm & Apply'}
                 </button>
               )}
             </>
           }
         >
+          {isActiveIneligible && !hasAppliedActive && (
+            <div role="alert" style={{
+              padding: '12px 16px',
+              borderRadius: 'var(--border-radius)',
+              marginBottom: '16px',
+              backgroundColor: 'var(--danger-light)',
+              color: 'var(--danger)',
+              border: '1px solid var(--danger-glow)',
+              fontSize: '0.85rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ShieldAlert size={16} />
+                <span>
+                  <strong>Application Locked:</strong> {activeMatch?.eligibility?.reasons?.join(' · ') || 'Academic criteria not satisfied.'}
+                </span>
+              </div>
+              <Link to="/student/profile" className="btn btn-secondary btn-sm">
+                Update Academic Record
+              </Link>
+            </div>
+          )}
+
           {applyFeedback && (
             <div style={{
               padding: '12px 16px',
@@ -250,7 +305,7 @@ export default function StudentOpportunities() {
               marginBottom: '16px',
               backgroundColor: applyFeedback.type === 'success' ? 'var(--success-light)' : 'var(--danger-light)',
               color: applyFeedback.type === 'success' ? 'var(--success)' : 'var(--danger)',
-              border: `1px solid ${applyFeedback.type === 'success' ? '#bbf7d0' : '#fecaca'}`,
+              border: `1px solid ${applyFeedback.type === 'success' ? 'var(--success-glow)' : 'var(--danger-glow)'}`,
               fontSize: '0.85rem'
             }}>
               {applyFeedback.message}

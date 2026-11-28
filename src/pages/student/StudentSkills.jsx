@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { getStudentProfile, updateStudentProfile, getOpportunities } from '../../services/firestoreService';
 import { calculateSkillMatch } from '../../utils/skillMatching';
@@ -6,10 +7,11 @@ import SkillSelector from '../../components/SkillSelector';
 import SkillMatchCard from '../../components/SkillMatchCard';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import SkillConstellation from '../../components/SkillConstellation';
-import { Sparkles, Save, Check, Target, Info, Zap, AlertCircle } from 'lucide-react';
+import { Sparkles, Save, Check, Target, Info, Zap, AlertCircle, ArrowRight } from 'lucide-react';
 
 export default function StudentSkills() {
   const { currentUser } = useAuth();
+  const [studentProfile, setStudentProfile] = useState(null);
   const [skills, setSkills] = useState([]);
   const [sampleOpportunities, setSampleOpportunities] = useState([]);
   const [selectedOppId, setSelectedOppId] = useState('');
@@ -26,6 +28,7 @@ export default function StudentSkills() {
           getStudentProfile(currentUser.uid),
           getOpportunities(),
         ]);
+        setStudentProfile(studentData || null);
         setSkills(studentData?.skills || []);
         setSampleOpportunities(opps || []);
         if (opps && opps.length > 0) {
@@ -61,7 +64,10 @@ export default function StudentSkills() {
 
   const currentOpportunity = sampleOpportunities.find(o => o.id === selectedOppId);
   const simulationResult = currentOpportunity
-    ? calculateSkillMatch(skills, currentOpportunity.requiredSkills, currentOpportunity.preferredSkills)
+    ? calculateSkillMatch(skills, currentOpportunity.requiredSkills, currentOpportunity.preferredSkills, {
+        studentProfile,
+        opportunity: currentOpportunity,
+      })
     : null;
 
   return (
@@ -155,11 +161,16 @@ export default function StudentSkills() {
             <SkillMatchCard matchResult={simulationResult} compact={false} />
 
             {simulationResult.missingSkills.length > 0 && (
-              <div style={{ marginTop: '18px', padding: '16px', backgroundColor: 'var(--warning-light)', border: '1px solid var(--warning-glow)', borderRadius: 'var(--border-radius)', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                <Info size={20} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: '2px' }} />
-                <div style={{ fontSize: '0.86rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--warning)' }}>Upskilling Recommendation:</strong> Recruiters for this position prioritize <em>{simulationResult.missingSkills.join(', ')}</em>. Completing projects or certifications in these areas will elevate your match to 100%!
+              <div style={{ marginTop: '18px', padding: '16px', backgroundColor: 'var(--warning-light)', border: '1px solid var(--warning-glow)', borderRadius: 'var(--border-radius)', display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', flex: 1, minWidth: '240px' }}>
+                  <Info size={20} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: '2px' }} />
+                  <div style={{ fontSize: '0.86rem', color: 'var(--text-main)', lineHeight: 1.5 }}>
+                    <strong style={{ color: 'var(--warning)' }}>Upskilling Recommendation:</strong> Recruiters for this position prioritize <em>{simulationResult.missingSkills.join(', ')}</em>. Completing targeted industry courses or projects will elevate your weighted score.
+                  </div>
                 </div>
+                <Link to="/student/learning" className="btn btn-secondary btn-sm">
+                  Find Learning Programs <ArrowRight size={14} />
+                </Link>
               </div>
             )}
           </div>

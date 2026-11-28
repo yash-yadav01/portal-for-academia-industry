@@ -20,6 +20,7 @@ import StudentApplications from '../pages/student/StudentApplications';
 import StudentSaved from '../pages/student/StudentSaved';
 import StudentAssessments from '../pages/student/StudentAssessments';
 import StudentPortfolio from '../pages/student/StudentPortfolio';
+import StudentLearning from '../pages/student/StudentLearning';
 
 // Recruiter Pages
 import RecruiterDashboard from '../pages/recruiter/RecruiterDashboard';
@@ -27,12 +28,19 @@ import RecruiterProfile from '../pages/recruiter/RecruiterProfile';
 import OpportunityManager from '../pages/recruiter/OpportunityManager';
 import CreateOpportunity from '../pages/recruiter/CreateOpportunity';
 import RecruiterApplicants from '../pages/recruiter/RecruiterApplicants';
+import RecruiterCollaborations from '../pages/recruiter/RecruiterCollaborations';
 
 // Institution Pages
 import InstitutionDashboard from '../pages/institution/InstitutionDashboard';
+import InstitutionProfile from '../pages/institution/InstitutionProfile';
+import InstitutionCollaborations from '../pages/institution/InstitutionCollaborations';
 import StudentDirectory from '../pages/institution/StudentDirectory';
 import SkillGapAnalysis from '../pages/institution/SkillGapAnalysis';
 import PlacementTracker from '../pages/institution/PlacementTracker';
+
+// Shared Phase 6 Pages
+import NotificationsPage from '../pages/NotificationsPage';
+import CertificateVerification from '../pages/CertificateVerification';
 
 export default function AppRoutes() {
   return (
@@ -55,6 +63,7 @@ export default function AppRoutes() {
         <Route path="profile" element={<StudentProfile />} />
         <Route path="skills" element={<StudentSkills />} />
         <Route path="assessments" element={<StudentAssessments />} />
+        <Route path="learning" element={<StudentLearning />} />
         <Route path="portfolio" element={<StudentPortfolio />} />
         <Route path="opportunities" element={<StudentOpportunities />} />
         <Route path="applications" element={<StudentApplications />} />
@@ -76,6 +85,7 @@ export default function AppRoutes() {
         <Route path="opportunities" element={<OpportunityManager />} />
         <Route path="opportunities/create" element={<CreateOpportunity />} />
         <Route path="applicants" element={<RecruiterApplicants />} />
+        <Route path="collaborations" element={<RecruiterCollaborations />} />
       </Route>
 
       {/* INSTITUTION ADMIN ROUTES */}
@@ -89,9 +99,23 @@ export default function AppRoutes() {
       >
         <Route index element={<Navigate to="/institution/dashboard" replace />} />
         <Route path="dashboard" element={<InstitutionDashboard />} />
+        <Route path="profile" element={<InstitutionProfile />} />
         <Route path="students" element={<StudentDirectory />} />
         <Route path="skill-analysis" element={<SkillGapAnalysis />} />
         <Route path="placements" element={<PlacementTracker />} />
+        <Route path="collaborations" element={<InstitutionCollaborations />} />
+      </Route>
+
+      {/* SHARED AUTHENTICATED WORKSPACE ROUTES (PHASE 6) */}
+      <Route
+        element={
+          <RoleProtectedRoute allowedRoles={[ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN]}>
+            <DashboardLayout />
+          </RoleProtectedRoute>
+        }
+      >
+        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/verify" element={<CertificateVerification />} />
       </Route>
 
       {/* Fallback route */}

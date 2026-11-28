@@ -19,6 +19,7 @@ export default function RecruiterProfile() {
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [permissionNotice, setPermissionNotice] = useState('');
 
   useEffect(() => {
     async function loadData() {
@@ -34,6 +35,9 @@ export default function RecruiterProfile() {
             location: data.location || '',
             logoURL: data.logoURL || '',
           });
+          if (data._permissionLimited) {
+            setPermissionNotice('Cloud Firestore read access for recruiters is restricted. Publish firestore.rules in Firebase Console to load and save synced company profiles.');
+          }
         }
       } catch (err) {
         console.error('Error loading recruiter profile:', err);
@@ -88,6 +92,12 @@ export default function RecruiterProfile() {
           Information configured here is presented to students browsing your open internships and placement vacancies.
         </p>
       </div>
+
+      {permissionNotice && !error && (
+        <div role="status" style={{ padding: '12px 16px', backgroundColor: 'var(--warning-light)', color: 'var(--text-main)', border: '1px solid var(--warning-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem' }}>
+          <AlertCircle size={18} style={{ color: 'var(--warning)', flexShrink: 0 }} /> {permissionNotice}
+        </div>
+      )}
 
       {error && (
         <div role="alert" style={{ padding: '12px 16px', backgroundColor: 'var(--danger-light)', color: 'var(--danger)', border: '1px solid var(--danger-glow)', borderRadius: 'var(--border-radius)', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>

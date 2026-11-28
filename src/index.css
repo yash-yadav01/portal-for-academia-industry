@@ -288,6 +288,12 @@ a:hover {
   letter-spacing: 0.01em;
 }
 
+button:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .btn::after {
   content: '';
   position: absolute;
@@ -930,3 +936,79 @@ a:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* Print-Friendly Stylesheet for Certificates & NAAC/NIRF Reports */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    min-height: auto !important;
+  }
+
+  body::before,
+  .sidebar,
+  .top-navbar,
+  .mobile-nav-drawer,
+  .mobile-nav-backdrop,
+  .theme-toggle-btn,
+  .btn,
+  .no-print {
+    display: none !important;
+  }
+
+  .layout-container,
+  .main-content,
+  .page-body {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .card {
+    background: #ffffff !important;
+    color: #111827 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h1, h2, h3, h4, h5, h6, p, span, div, td, th, strong {
+    color: #111827 !important;
+    text-shadow: none !important;
+  }
+
+  .table-responsive {
+    overflow: visible !important;
+    border: 1px solid #d1d5db !important;
+    background: #ffffff !important;
+  }
+
+  .data-table {
+    min-width: 100% !important;
+  }
+
+  .data-table th {
+    background: #f3f4f6 !important;
+    border-bottom: 1px solid #9ca3af !important;
+  }
+
+  .data-table td {
+    border-bottom: 1px solid #e5e7eb !important;
+  }
+
+  a {
+    color: #111827 !important;
+    text-decoration: underline;
+  }
+}
+

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { ROLES } from '../constants';
+import { normalizeRole, getDashboardPath } from '../constants';
 import LoadingSpinner from './LoadingSpinner';
 
 export default function RoleProtectedRoute({ allowedRoles = [], children }) {
@@ -19,12 +19,14 @@ export default function RoleProtectedRoute({ allowedRoles = [], children }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (!allowedRoles.includes(userRole)) {
-    // Redirect to user's assigned dashboard
-    if (userRole === ROLES.STUDENT) return <Navigate to="/student/dashboard" replace />;
-    if (userRole === ROLES.RECRUITER) return <Navigate to="/recruiter/dashboard" replace />;
-    if (userRole === ROLES.INSTITUTION_ADMIN) return <Navigate to="/institution/dashboard" replace />;
-    return <Navigate to="/" replace />;
+  const normalizedUserRole = normalizeRole(userRole);
+  if (!normalizedUserRole) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const normalizedAllowed = allowedRoles.map(normalizeRole).filter(Boolean);
+  if (!normalizedAllowed.includes(normalizedUserRole)) {
+    return <Navigate to={getDashboardPath(normalizedUserRole)} replace />;
   }
 
   return children;

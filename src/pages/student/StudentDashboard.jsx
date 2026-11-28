@@ -25,6 +25,7 @@ import {
   AlertCircle,
   ClipboardCheck,
   FolderKanban,
+  GraduationCap,
 } from 'lucide-react';
 
 export default function StudentDashboard() {
@@ -84,7 +85,10 @@ export default function StudentDashboard() {
   // Match ranking algorithm
   const opportunitiesWithMatch = opportunities.map(opp => ({
     ...opp,
-    match: calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills),
+    match: calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills, {
+      studentProfile: profile,
+      opportunity: opp,
+    }),
   })).sort((a, b) => b.match.matchPercentage - a.match.matchPercentage);
 
   const topMatches = opportunitiesWithMatch.slice(0, 4);
@@ -175,6 +179,9 @@ export default function StudentDashboard() {
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <Link to="/student/assessments" className="btn btn-outline" style={{ borderRadius: '10px' }}>
                   <ClipboardCheck size={16} /> Skill Assessments
+                </Link>
+                <Link to="/student/learning" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                  <GraduationCap size={16} /> Learning & Career
                 </Link>
                 <Link to="/student/portfolio" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
                   <FolderKanban size={16} /> Digital Portfolio
@@ -303,6 +310,7 @@ export default function StudentDashboard() {
                 key={opp.id}
                 opportunity={opp}
                 studentSkills={studentSkills}
+                studentProfile={profile}
                 matchResult={opp.match}
                 hasApplied={applications.some(a => a.opportunityId === opp.id)}
                 isSaved={saved.some(s => s.opportunityId === opp.id)}
@@ -348,7 +356,10 @@ export default function StudentDashboard() {
                 {applications.slice(0, 4).map(app => {
                   const opp = oppMap.get(app.opportunityId);
                   const matchPct = opp
-                    ? calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills).matchPercentage
+                    ? calculateSkillMatch(studentSkills, opp.requiredSkills, opp.preferredSkills, {
+                        studentProfile: profile,
+                        opportunity: opp,
+                      }).matchPercentage
                     : null;
 
                   return (

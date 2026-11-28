@@ -7,7 +7,7 @@ import {
   updateOpportunity,
   getRecruiterApplications,
 } from '../../services/firestoreService';
-import { COMMON_SKILLS, OPPORTUNITY_TYPES } from '../../constants';
+import { COMMON_SKILLS, DEPARTMENTS, OPPORTUNITY_TYPES, OPPORTUNITY_TYPE_LIST } from '../../constants';
 import Modal from '../../components/Modal';
 import SkillTag from '../../components/SkillTag';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -61,11 +61,7 @@ export default function OpportunityManager() {
         if (editId && opps?.length) {
           const target = opps.find(o => o.id === editId);
           if (target) {
-            setEditingOpp({
-              ...target,
-              requiredSkills: [...(target.requiredSkills || [])],
-              preferredSkills: [...(target.preferredSkills || [])],
-            });
+            setEditingOpp(buildEditState(target));
           }
         }
       } catch (err) {
@@ -78,16 +74,23 @@ export default function OpportunityManager() {
     loadOpps();
   }, [currentUser, location.search]);
 
+  const buildEditState = (opp) => ({
+    ...opp,
+    requiredSkills: [...(opp.requiredSkills || [])],
+    preferredSkills: [...(opp.preferredSkills || [])],
+    status: opp.status || 'active',
+    mentorName: opp.mentorName || '',
+    editMinCGPA: opp.eligibility?.minCGPA !== undefined && opp.eligibility?.minCGPA !== null ? String(opp.eligibility.minCGPA) : '',
+    editGraduationYears: Array.isArray(opp.eligibility?.graduationYears) ? opp.eligibility.graduationYears.join(', ') : '',
+    editMaxBacklogs: opp.eligibility?.maxBacklogs !== undefined && opp.eligibility?.maxBacklogs !== null ? String(opp.eligibility.maxBacklogs) : '',
+    editBranches: Array.isArray(opp.eligibility?.branches) ? [...opp.eligibility.branches] : [],
+  });
+
   const openEditModal = (opp) => {
     setEditError('');
     setNewReqSkill('');
     setNewPrefSkill('');
-    setEditingOpp({
-      ...opp,
-      requiredSkills: [...(opp.requiredSkills || [])],
-      preferredSkills: [...(opp.preferredSkills || [])],
-      status: opp.status || 'active',
-    });
+    setEditingOpp(buildEditState(opp));
   };
 
   const confirmDelete = async () => {
@@ -146,6 +149,24 @@ export default function OpportunityManager() {
 
     setSavingEdit(true);
     try {
+      const parsedYears = (editingOpp.editGraduationYears || '')
+        .split(',')
+        .map(y => y.trim())
+        .filter(Boolean);
+      const parsedMinCgpa = editingOpp.editMinCGPA !== '' && editingOpp.editMinCGPA !== undefined ? Number(editingOpp.editMinCGPA) : null;
+      const parsedMaxBacklogs = editingOpp.editMaxBacklogs !== '' && editingOpp.editMaxBacklogs !== undefined ? Number(editingOpp.editMaxBacklogs) : null;
+      const editBranches = Array.isArray(editingOpp.editBranches) ? editingOpp.editBranches : [];
+
+      const eligibility =
+        parsedMinCgpa !== null || parsedYears.length > 0 || parsedMaxBacklogs !== null || editBranches.length > 0
+          ? {
+              ...(parsedMinCgpa !== null && !Number.isNaN(parsedMinCgpa) ? { minCGPA: parsedMinCgpa } : {}),
+              ...(parsedYears.length > 0 ? { graduationYears: parsedYears } : {}),
+              ...(parsedMaxBacklogs !== null && !Number.isNaN(parsedMaxBacklogs) ? { maxBacklogs: parsedMaxBacklogs } : {}),
+              ...(editBranches.length > 0 ? { branches: editBranches } : {}),
+            }
+          : null;
+
       const payload = {
         ...editingOpp,
         title: editingOpp.title.trim(),
@@ -153,10 +174,17 @@ export default function OpportunityManager() {
         compensation: (editingOpp.compensation || '').trim(),
         duration: (editingOpp.duration || '').trim(),
         description: (editingOpp.description || '').trim(),
+        mentorName: (editingOpp.mentorName || '').trim(),
         openings: Math.max(1, Number(editingOpp.openings) || 1),
         status: editingOpp.status || 'active',
+        eligibility,
         updatedAt: new Date().toISOString(),
       };
+      delete payload.editMinCGPA;
+      delete payload.editGraduationYears;
+      delete payload.editMaxBacklogs;
+      delete payload.editBranches;
+
       await updateOpportunity(editingOpp.id, payload);
       setOpportunities(prev => prev.map(o => o.id === editingOpp.id ? payload : o));
       setEditingOpp(null);
@@ -333,8 +361,9 @@ export default function OpportunityManager() {
                   value={editingOpp.type || OPPORTUNITY_TYPES.INTERNSHIP}
                   onChange={(e) => setEditingOpp(prev => ({ ...prev, type: e.target.value }))}
                 >
-                  <option value={OPPORTUNITY_TYPES.INTERNSHIP}>Internship</option>
-                  <option value={OPPORTUNITY_TYPES.JOB}>Full-Time Job Placement</option>
+                  {OPPORTUNITY_TYPE_LIST.map(t => (
+                    <option key={t} value={t}>{t === OPPORTUNITY_TYPES.JOB ? 'Full-Time Job Placement' : t}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -393,6 +422,80 @@ export default function OpportunityManager() {
                   <option value="active">Active</option>
                   <option value="closed">Closed</option>
                 </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Minimum CGPA</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="10"
+                  className="form-input"
+                  placeholder="Optional"
+                  value={editingOpp.editMinCGPA || ''}
+                  onChange={(e) => setEditingOpp(prev => ({ ...prev, editMinCGPA: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Max Backlogs</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  className="form-input"
+                  placeholder="Optional"
+                  value={editingOpp.editMaxBacklogs || ''}
+                  onChange={(e) => setEditingOpp(prev => ({ ...prev, editMaxBacklogs: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Graduation Years</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. 2025, 2026"
+                  value={editingOpp.editGraduationYears || ''}
+                  onChange={(e) => setEditingOpp(prev => ({ ...prev, editGraduationYears: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Mentor / Lead Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Optional"
+                  value={editingOpp.mentorName || ''}
+                  onChange={(e) => setEditingOpp(prev => ({ ...prev, mentorName: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Eligible Branches (optional)</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}>
+                {DEPARTMENTS.map(dept => {
+                  const checked = (editingOpp.editBranches || []).includes(dept);
+                  return (
+                    <label key={dept} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setEditingOpp(prev => {
+                            const current = prev.editBranches || [];
+                            return {
+                              ...prev,
+                              editBranches: checked
+                                ? current.filter(b => b !== dept)
+                                : [...current, dept],
+                            };
+                          })
+                        }
+                      />
+                      {dept}
+                    </label>
+                  );
+                })}
               </div>
             </div>
 

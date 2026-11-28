@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { ROLES } from '../constants';
+import { ROLES, normalizeRole } from '../constants';
+import { getUserNotifications } from '../services/firestoreService';
 import {
   LogOut,
   User,
@@ -20,16 +21,50 @@ import {
   TrendingUp,
   Building,
   Zap,
+  Bell,
+  ShieldCheck,
+  ClipboardCheck,
+  GraduationCap,
+  FolderKanban,
+  Handshake,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import { sanitizeSafeUrl } from '../utils/urlValidation';
 
 export default function Navbar() {
   const { currentUser, userRole, logout, isAuthenticated } = useAuth();
+  const normalizedRole = normalizeRole(userRole);
   const { isDark } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const safePhotoUrl = sanitizeSafeUrl(currentUser?.photoURL);
+
+  const refreshUnreadCount = useCallback(async () => {
+    if (!isAuthenticated || !currentUser?.uid) {
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const list = await getUserNotifications(currentUser.uid, normalizedRole);
+      setUnreadCount((list || []).filter((n) => !n.read).length);
+    } catch (_) {
+      // Keep previous count silently
+    }
+  }, [isAuthenticated, currentUser?.uid, normalizedRole]);
+
+  useEffect(() => {
+    refreshUnreadCount();
+  }, [refreshUnreadCount, location.pathname]);
+
+  useEffect(() => {
+    const handleNotifEvent = () => {
+      refreshUnreadCount();
+    };
+    window.addEventListener('sih:notifications-updated', handleNotifEvent);
+    return () => window.removeEventListener('sih:notifications-updated', handleNotifEvent);
+  }, [refreshUnreadCount]);
 
   // Prevent background scroll when mobile navigation drawer is open
   useEffect(() => {
@@ -59,7 +94,7 @@ export default function Navbar() {
   };
 
   const getRoleLabel = () => {
-    switch (userRole) {
+    switch (normalizedRole) {
       case ROLES.STUDENT:
         return 'Student';
       case ROLES.RECRUITER:
@@ -72,7 +107,7 @@ export default function Navbar() {
   };
 
   const getRoleColor = () => {
-    switch (userRole) {
+    switch (normalizedRole) {
       case ROLES.STUDENT:
         return 'var(--primary)';
       case ROLES.RECRUITER:
@@ -142,13 +177,58 @@ export default function Navbar() {
         </div>
 
         {/* Desktop Controls (>= 1025px) */}
-        <div className="desktop-navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className="desktop-navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           {/* Setting: Theme Switcher Toggle */}
           <ThemeToggle showLabel={false} />
 
           {/* User Identity & Actions */}
           {isAuthenticated ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <Link
+                to="/notifications"
+                aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                title="Activity & Notification Center"
+                style={{
+                  position: 'relative',
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '10px',
+                  background: 'var(--bg-glass)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-main)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textDecoration: 'none',
+                }}
+              >
+                <Bell size={18} />
+                {unreadCount > 0 && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: '-5px',
+                      right: '-5px',
+                      minWidth: '18px',
+                      height: '18px',
+                      padding: '0 4px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--primary)',
+                      color: 'var(--btn-primary-text)',
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontVariantNumeric: 'tabular-nums',
+                      boxShadow: '0 0 8px var(--primary-glow)',
+                    }}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </Link>
+
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{
                   width: '38px',
@@ -209,6 +289,51 @@ export default function Navbar() {
 
         {/* Mobile & Tablet Controls (< 1025px) */}
         <div className="mobile-navbar-controls" style={{ display: 'none', alignItems: 'center', gap: '10px' }}>
+          {isAuthenticated && (
+            <Link
+              to="/notifications"
+              aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+              style={{
+                position: 'relative',
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                backgroundColor: 'var(--bg-glass)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-main)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textDecoration: 'none',
+              }}
+            >
+              <Bell size={19} />
+              {unreadCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    minWidth: '17px',
+                    height: '17px',
+                    padding: '0 4px',
+                    borderRadius: '9px',
+                    backgroundColor: 'var(--primary)',
+                    color: 'var(--btn-primary-text)',
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
+          )}
+
           <ThemeToggle showLabel={false} />
 
           <button
@@ -353,16 +478,25 @@ export default function Navbar() {
                 <Zap size={12} style={{ color: getRoleColor() }} /> Dashboard Modules
               </div>
 
-              {userRole === ROLES.STUDENT && (
+              {normalizedRole === ROLES.STUDENT && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <NavLink to="/student/dashboard" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <LayoutDashboard size={18} /> Dashboard Overview
                   </NavLink>
                   <NavLink to="/student/profile" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
-                    <User size={18} /> Profile & Academics
+                    <User size={18} /> Profile &amp; Academics
                   </NavLink>
                   <NavLink to="/student/skills" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
-                    <Sparkles size={18} /> Skill Profiler & Simulator
+                    <Sparkles size={18} /> Skill Profiler &amp; Simulator
+                  </NavLink>
+                  <NavLink to="/student/assessments" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <ClipboardCheck size={18} /> Skill Assessments
+                  </NavLink>
+                  <NavLink to="/student/learning" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <GraduationCap size={18} /> Learning &amp; Career
+                  </NavLink>
+                  <NavLink to="/student/portfolio" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <FolderKanban size={18} /> Digital Portfolio
                   </NavLink>
                   <NavLink to="/student/opportunities" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <Briefcase size={18} /> Browse Opportunities
@@ -376,7 +510,7 @@ export default function Navbar() {
                 </div>
               )}
 
-              {userRole === ROLES.RECRUITER && (
+              {normalizedRole === ROLES.RECRUITER && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <NavLink to="/recruiter/dashboard" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <LayoutDashboard size={18} /> Talent Dashboard
@@ -391,15 +525,21 @@ export default function Navbar() {
                     <Briefcase size={18} /> Manage Postings
                   </NavLink>
                   <NavLink to="/recruiter/applicants" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
-                    <Users size={18} /> Candidates & Applicants
+                    <Users size={18} /> Candidates &amp; Applicants
+                  </NavLink>
+                  <NavLink to="/recruiter/collaborations" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <Handshake size={18} /> Campus Collaborations
                   </NavLink>
                 </div>
               )}
 
-              {userRole === ROLES.INSTITUTION_ADMIN && (
+              {normalizedRole === ROLES.INSTITUTION_ADMIN && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <NavLink to="/institution/dashboard" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <LayoutDashboard size={18} /> Placement Overview
+                  </NavLink>
+                  <NavLink to="/institution/profile" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <Building2 size={18} /> Institution Profile
                   </NavLink>
                   <NavLink to="/institution/students" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <Users size={18} /> Student Directory
@@ -410,8 +550,21 @@ export default function Navbar() {
                   <NavLink to="/institution/placements" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <TrendingUp size={18} /> Placement Tracking
                   </NavLink>
+                  <NavLink to="/institution/collaborations" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <Handshake size={18} /> Collaborations &amp; MoUs
+                  </NavLink>
                 </div>
               )}
+
+              {/* Shared Phase 6 Tools */}
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <NavLink to="/notifications" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                  <Bell size={18} /> Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                </NavLink>
+                <NavLink to="/verify" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                  <ShieldCheck size={18} /> Verify Certificate
+                </NavLink>
+              </div>
             </div>
           )}
 

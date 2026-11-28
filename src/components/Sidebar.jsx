@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { ROLES } from '../constants';
+import { ROLES, normalizeRole } from '../constants';
 import {
   LayoutDashboard,
   User,
@@ -18,10 +18,16 @@ import {
   Zap,
   ClipboardCheck,
   FolderKanban,
+  GraduationCap,
+  Handshake,
+  Building2,
+  Bell,
+  ShieldCheck,
 } from 'lucide-react';
 
 export default function Sidebar() {
   const { userRole } = useAuth();
+  const normalizedRole = normalizeRole(userRole);
 
   const navItemStyle = ({ isActive }) => ({
     display: 'flex',
@@ -45,7 +51,7 @@ export default function Sidebar() {
     <aside className="sidebar">
       <div style={{ padding: '24px 16px', flex: 1, overflowY: 'auto' }}>
         {/* STUDENT NAVIGATION */}
-        {userRole === ROLES.STUDENT && (
+        {normalizedRole === ROLES.STUDENT && (
           <div>
             <div style={{
               fontSize: '0.7rem',
@@ -72,6 +78,9 @@ export default function Sidebar() {
             <NavLink to="/student/assessments" style={navItemStyle}>
               <ClipboardCheck size={18} /> Skill Assessments
             </NavLink>
+            <NavLink to="/student/learning" style={navItemStyle}>
+              <GraduationCap size={18} /> Learning & Career
+            </NavLink>
             <NavLink to="/student/portfolio" style={navItemStyle}>
               <FolderKanban size={18} /> Digital Portfolio
             </NavLink>
@@ -88,7 +97,7 @@ export default function Sidebar() {
         )}
 
         {/* RECRUITER NAVIGATION */}
-        {userRole === ROLES.RECRUITER && (
+        {normalizedRole === ROLES.RECRUITER && (
           <div>
             <div style={{
               fontSize: '0.7rem',
@@ -116,13 +125,16 @@ export default function Sidebar() {
               <Briefcase size={18} /> Manage Postings
             </NavLink>
             <NavLink to="/recruiter/applicants" style={navItemStyle}>
-              <Users size={18} /> Candidates & Applicants
+              <Users size={18} /> Candidates &amp; Applicants
+            </NavLink>
+            <NavLink to="/recruiter/collaborations" style={navItemStyle}>
+              <Handshake size={18} /> Campus Collaborations
             </NavLink>
           </div>
         )}
 
         {/* INSTITUTION ADMIN NAVIGATION */}
-        {userRole === ROLES.INSTITUTION_ADMIN && (
+        {normalizedRole === ROLES.INSTITUTION_ADMIN && (
           <div>
             <div style={{
               fontSize: '0.7rem',
@@ -140,6 +152,9 @@ export default function Sidebar() {
             <NavLink to="/institution/dashboard" style={navItemStyle}>
               <LayoutDashboard size={18} /> Placement Overview
             </NavLink>
+            <NavLink to="/institution/profile" style={navItemStyle}>
+              <Building2 size={18} /> Institution Profile
+            </NavLink>
             <NavLink to="/institution/students" style={navItemStyle}>
               <Users size={18} /> Student Directory
             </NavLink>
@@ -149,8 +164,34 @@ export default function Sidebar() {
             <NavLink to="/institution/placements" style={navItemStyle}>
               <TrendingUp size={18} /> Placement Tracking
             </NavLink>
+            <NavLink to="/institution/collaborations" style={navItemStyle}>
+              <Handshake size={18} /> Collaborations &amp; MoUs
+            </NavLink>
           </div>
         )}
+
+        {/* SHARED PORTAL TOOLS */}
+        <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
+          <div style={{
+            fontSize: '0.68rem',
+            fontWeight: 700,
+            color: 'var(--text-muted)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.1em',
+            padding: '0 12px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px'
+          }}>
+            <Shield size={12} /> Portal Tools
+          </div>
+          <NavLink to="/notifications" style={navItemStyle}>
+            <Bell size={18} /> Notifications
+          </NavLink>
+          <NavLink to="/verify" style={navItemStyle}>
+            <ShieldCheck size={18} /> Verify Certificate
+          </NavLink>
+        </div>
       </div>
 
       {/* Cyber Telemetry Status Beacon Footer */}

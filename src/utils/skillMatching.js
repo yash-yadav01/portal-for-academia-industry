@@ -54,32 +54,161 @@ export function getSkillName(item) {
 }
 
 /**
- * Core Skill Match Calculator
- * 
- * @param {Array<string|object>} studentSkills - List of student skills (strings or objects with .name)
- * @param {Array<string>} requiredSkills - List of mandatory skills for the opportunity
- * @param {Array<string>} [preferredSkills=[]] - Optional list of preferred/bonus skills
- * @returns {Object} Matching calculation breakdown
+ * Evaluates student academic/cohort eligibility against optional opportunity constraints.
+ * Supports minCGPA, branches, graduationYears, and maxBacklogs.
  */
-export function calculateSkillMatch(studentSkills = [], requiredSkills = [], preferredSkills = []) {
-  // Normalize & deduplicate required skills
-  const cleanRequired = Array.from(
-    new Set((requiredSkills || []).map(s => getSkillName(s)).filter(Boolean))
-  );
-
-  // If no skills are required, match is 100%
-  if (cleanRequired.length === 0) {
+export function evaluateOpportunityEligibility(studentProfile = null, opportunity = null) {
+  const eligibility = opportunity?.eligibility;
+  if (!eligibility || typeof eligibility !== 'object') {
     return {
-      matchPercentage: 100,
-      matchedSkills: [],
-      missingSkills: [],
-      totalRequiredSkills: 0,
-      matchedSkillCount: 0,
-      hasProficiencyBonus: false,
+      isEligible: true,
+      status: 'eligible',
+      checks: [],
+      reasons: [],
     };
   }
 
-  // Create a map of normalized student skills to their original representation & level
+  const checks = [];
+  const reasons = [];
+  let hasFailedCheck = false;
+  let hasPendingProfileCheck = false;
+
+  if (eligibility.minCGPA !== undefined && eligibility.minCGPA !== null && eligibility.minCGPA !== '') {
+    const minCgpa = Number(eligibility.minCGPA);
+    if (!Number.isNaN(minCgpa) && minCgpa > 0) {
+      const studentCgpaRaw = studentProfile?.cgpa;
+      if (studentCgpaRaw === undefined || studentCgpaRaw === null || studentCgpaRaw === '') {
+        hasPendingProfileCheck = true;
+        checks.push({
+          key: 'cgpa',
+          label: `Min CGPA ${minCgpa}`,
+          passed: true,
+          pending: true,
+          detail: `Add your CGPA in Digital Portfolio (minimum ${minCgpa} required).`,
+        });
+      } else {
+        const studentCgpa = Number(studentCgpaRaw);
+        const passed = !Number.isNaN(studentCgpa) && studentCgpa >= minCgpa;
+        if (!passed) {
+          hasFailedCheck = true;
+          reasons.push(`CGPA ${studentCgpa} is below the ${minCgpa} requirement`);
+        }
+        checks.push({
+          key: 'cgpa',
+          label: `Min CGPA ${minCgpa}`,
+          passed,
+          pending: false,
+          detail: passed ? `CGPA ${studentCgpa} meets ${minCgpa}+` : `CGPA ${studentCgpa} < ${minCgpa}`,
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(eligibility.branches) && eligibility.branches.length > 0) {
+    const studentBranch = String(studentProfile?.branch || '').trim();
+    if (!studentBranch) {
+      hasPendingProfileCheck = true;
+      checks.push({
+        key: 'branch',
+        label: 'Eligible Branch',
+        passed: true,
+        pending: true,
+        detail: `Eligible branches: ${eligibility.branches.join(', ')}`,
+      });
+    } else {
+      const passed = eligibility.branches.some(
+        (b) => String(b).trim().toLowerCase() === studentBranch.toLowerCase()
+      );
+      if (!passed) {
+        hasFailedCheck = true;
+        reasons.push(`Open to ${eligibility.branches.join(', ')}`);
+      }
+      checks.push({
+        key: 'branch',
+        label: 'Eligible Branch',
+        passed,
+        pending: false,
+        detail: passed ? `${studentBranch} eligible` : `Requires ${eligibility.branches.join(', ')}`,
+      });
+    }
+  }
+
+  if (Array.isArray(eligibility.graduationYears) && eligibility.graduationYears.length > 0) {
+    const studentYear = String(studentProfile?.graduationYear || '').trim();
+    if (!studentYear) {
+      hasPendingProfileCheck = true;
+      checks.push({
+        key: 'graduationYear',
+        label: 'Graduation Cohort',
+        passed: true,
+        pending: true,
+        detail: `Eligible cohorts: ${eligibility.graduationYears.join(', ')}`,
+      });
+    } else {
+      const passed = eligibility.graduationYears.some(
+        (y) => String(y).trim() === studentYear
+      );
+      if (!passed) {
+        hasFailedCheck = true;
+        reasons.push(`Open to Class of ${eligibility.graduationYears.join(' / ')}`);
+      }
+      checks.push({
+        key: 'graduationYear',
+        label: 'Graduation Cohort',
+        passed,
+        pending: false,
+        detail: passed ? `Class of ${studentYear} eligible` : `Requires Class of ${eligibility.graduationYears.join(' / ')}`,
+      });
+    }
+  }
+
+  if (eligibility.maxBacklogs !== undefined && eligibility.maxBacklogs !== null && eligibility.maxBacklogs !== '') {
+    const maxBacklogs = Number(eligibility.maxBacklogs);
+    const activeBacklogs = Number(studentProfile?.activeBacklogs || 0);
+    if (!Number.isNaN(maxBacklogs)) {
+      const passed = activeBacklogs <= maxBacklogs;
+      if (!passed) {
+        hasFailedCheck = true;
+        reasons.push(`Active backlogs (${activeBacklogs}) exceed limit (${maxBacklogs})`);
+      }
+      checks.push({
+        key: 'backlogs',
+        label: `Max Backlogs ${maxBacklogs}`,
+        passed,
+        pending: false,
+        detail: passed ? `${activeBacklogs} active backlogs allowed` : `${activeBacklogs} > max ${maxBacklogs}`,
+      });
+    }
+  }
+
+  return {
+    isEligible: !hasFailedCheck,
+    status: hasFailedCheck ? 'ineligible' : hasPendingProfileCheck ? 'needs_profile' : 'eligible',
+    checks,
+    reasons,
+  };
+}
+
+/**
+ * Core Weighted Skill & Eligibility Match Calculator
+ * Weights mandatory required skills (75%) and preferred/bonus skills (25%),
+ * and evaluates optional academic eligibility constraints.
+ *
+ * @param {Array<string|object>} studentSkills
+ * @param {Array<string>} requiredSkills
+ * @param {Array<string>} [preferredSkills=[]]
+ * @param {Object} [options={}] - Optional { studentProfile, opportunity }
+ * @returns {Object} Matching calculation breakdown
+ */
+export function calculateSkillMatch(studentSkills = [], requiredSkills = [], preferredSkills = [], options = {}) {
+  const cleanRequired = Array.from(
+    new Set((requiredSkills || []).map(s => getSkillName(s)).filter(Boolean))
+  );
+  const reqNormSet = new Set(cleanRequired.map(s => normalizeSkill(s)));
+  const cleanPreferred = Array.from(
+    new Set((preferredSkills || []).map(s => getSkillName(s)).filter(Boolean))
+  ).filter(s => !reqNormSet.has(normalizeSkill(s)));
+
   const studentSkillMap = new Map();
   (studentSkills || []).forEach(item => {
     const rawName = getSkillName(item);
@@ -92,7 +221,6 @@ export function calculateSkillMatch(studentSkills = [], requiredSkills = [], pre
 
   const matchedSkills = [];
   const missingSkills = [];
-
   cleanRequired.forEach(req => {
     const normReq = normalizeSkill(req);
     if (studentSkillMap.has(normReq)) {
@@ -105,16 +233,68 @@ export function calculateSkillMatch(studentSkills = [], requiredSkills = [], pre
     }
   });
 
+  const matchedPreferredSkills = [];
+  const missingPreferredSkills = [];
+  cleanPreferred.forEach(pref => {
+    const normPref = normalizeSkill(pref);
+    if (studentSkillMap.has(normPref)) {
+      matchedPreferredSkills.push({
+        name: pref,
+        studentProficiency: studentSkillMap.get(normPref).level,
+      });
+    } else {
+      missingPreferredSkills.push(pref);
+    }
+  });
+
   const totalRequiredSkills = cleanRequired.length;
   const matchedSkillCount = matchedSkills.length;
-  const matchPercentage = Math.round((matchedSkillCount / totalRequiredSkills) * 100);
+  const totalPreferredSkills = cleanPreferred.length;
+  const matchedPreferredCount = matchedPreferredSkills.length;
+
+  const requiredMatchPercentage = totalRequiredSkills > 0
+    ? Math.round((matchedSkillCount / totalRequiredSkills) * 100)
+    : 100;
+  const preferredMatchPercentage = totalPreferredSkills > 0
+    ? Math.round((matchedPreferredCount / totalPreferredSkills) * 100)
+    : 100;
+
+  let weightedSkillScore = 100;
+  if (totalRequiredSkills > 0 && totalPreferredSkills > 0) {
+    weightedSkillScore = Math.round(
+      ((matchedSkillCount / totalRequiredSkills) * 75) +
+      ((matchedPreferredCount / totalPreferredSkills) * 25)
+    );
+  } else if (totalRequiredSkills > 0) {
+    weightedSkillScore = requiredMatchPercentage;
+  } else if (totalPreferredSkills > 0) {
+    weightedSkillScore = Math.round(75 + (matchedPreferredCount / totalPreferredSkills) * 25);
+  }
+
+  const eligibility = evaluateOpportunityEligibility(
+    options?.studentProfile || null,
+    options?.opportunity || null
+  );
+
+  const matchPercentage = eligibility.status === 'ineligible'
+    ? Math.max(0, weightedSkillScore - 15)
+    : weightedSkillScore;
 
   return {
     matchPercentage,
+    skillScore: weightedSkillScore,
+    requiredMatchPercentage,
+    preferredMatchPercentage,
+    hasWeightedPreferred: totalPreferredSkills > 0,
     matchedSkills,
     missingSkills,
+    matchedPreferredSkills,
+    missingPreferredSkills,
     totalRequiredSkills,
     matchedSkillCount,
+    totalPreferredSkills,
+    matchedPreferredCount,
+    eligibility,
     isHighMatch: matchPercentage >= 70,
     isModerateMatch: matchPercentage >= 40 && matchPercentage < 70,
     isLowMatch: matchPercentage < 40,

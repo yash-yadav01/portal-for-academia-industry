@@ -6,6 +6,8 @@ import {
   getAllStudents,
   getOpportunities,
   getAllApplications,
+  getCollaborations,
+  getAllInternshipLogs,
 } from '../../services/firestoreService';
 import { calculateCurriculumSkillGap } from '../../utils/skillMatching';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -18,10 +20,9 @@ import {
   BarChart3,
   AlertTriangle,
   ArrowRight,
-  Sparkles,
-  Layers,
   Radio,
   Building2,
+  Handshake,
 } from 'lucide-react';
 
 export default function InstitutionDashboard() {
@@ -30,6 +31,8 @@ export default function InstitutionDashboard() {
   const [students, setStudents] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [collaborations, setCollaborations] = useState([]);
+  const [internshipLogs, setInternshipLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -38,16 +41,20 @@ export default function InstitutionDashboard() {
       if (!currentUser) return;
       setError('');
       try {
-        const [profData, allStudents, allOpps, allApps] = await Promise.all([
+        const [profData, allStudents, allOpps, allApps, allCollabs, allLogs] = await Promise.all([
           getInstitutionProfile(currentUser.uid),
           getAllStudents(),
           getOpportunities(),
           getAllApplications(),
+          getCollaborations(),
+          getAllInternshipLogs(),
         ]);
         setProfile(profData);
         setStudents(allStudents);
         setOpportunities(allOpps);
         setApplications(allApps);
+        setCollaborations(allCollabs || []);
+        setInternshipLogs(allLogs || []);
       } catch (err) {
         console.error('Error loading institution dashboard:', err);
         setError('Failed to load institution dashboard metrics. Please refresh and try again.');
@@ -100,12 +107,15 @@ export default function InstitutionDashboard() {
                 {profile?.university ? `${profile.university} • ${profile.location}` : 'Academic Administration & Training & Placement Cell Diagnostic Dashboard'}
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Link to="/institution/skill-analysis" className="btn btn-primary" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', borderRadius: '10px' }}>
                 <BarChart3 size={16} /> Skill Gap Analytics
               </Link>
-              <Link to="/institution/students" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
-                <Users size={16} /> Student Directory
+              <Link to="/institution/collaborations" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <Handshake size={16} /> Collaborations ({collaborations.length})
+              </Link>
+              <Link to="/institution/profile" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <Building2 size={16} /> Profile
               </Link>
             </div>
           </div>
@@ -216,8 +226,46 @@ export default function InstitutionDashboard() {
           </div>
 
           <div style={{ padding: '16px', backgroundColor: 'var(--bg-glass)', borderRadius: '12px', border: '1px solid var(--border-color)', textAlign: 'center' }}>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--success)' }}>{selectedCount}</div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>4. Placed & Hired 🎉</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--success)', fontVariantNumeric: 'tabular-nums' }}>{selectedCount}</div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>4. Placed &amp; Selected ({internshipLogs.filter(l => l.status === 'approved').length} approved logs)</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Academia–Industry Partnerships & MoUs Snapshot */}
+      <div className="card" style={{ marginBottom: '32px' }}>
+        <div className="card-header">
+          <div>
+            <h3 style={{ fontSize: '1.2rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Handshake size={18} style={{ color: 'var(--primary)' }} /> Academia–Industry Partnerships &amp; Curriculum Hub
+            </h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              Active MoUs, upcoming campus workshops, and skill-gap curriculum interventions
+            </p>
+          </div>
+          <Link to="/institution/collaborations" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            Manage Collaborations <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        <div className="grid-3" style={{ marginTop: '10px' }}>
+          <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-glass)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Active &amp; Scheduled</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--success)', fontVariantNumeric: 'tabular-nums' }}>
+              {collaborations.filter(c => c.status === 'active' || c.status === 'scheduled').length}
+            </div>
+          </div>
+          <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-glass)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Recruiter Proposals Pending</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--warning)', fontVariantNumeric: 'tabular-nums' }}>
+              {collaborations.filter(c => c.status === 'proposed').length}
+            </div>
+          </div>
+          <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-glass)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Curriculum Interventions</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--purple)', fontVariantNumeric: 'tabular-nums' }}>
+              {collaborations.filter(c => c.type === 'Curriculum Intervention').length}
+            </div>
           </div>
         </div>
       </div>

@@ -183,10 +183,13 @@ export default function StudentAssessments() {
           <button type="button" onClick={exitRunner} className="btn btn-secondary btn-sm">
             <ArrowLeft size={15} /> Back to Assessment Catalog
           </button>
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button type="button" onClick={() => startAssessment(activeAssessment)} className="btn btn-secondary btn-sm">
               <RefreshCw size={15} /> Retake Assessment
             </button>
+            <Link to="/student/learning" className="btn btn-secondary btn-sm">
+              Personalized Learning & Career Plan <ArrowRight size={15} />
+            </Link>
             <Link to="/student/skills" className="btn btn-primary btn-sm">
               View Skill Profiler <ArrowRight size={15} />
             </Link>

@@ -17,6 +17,9 @@ export default function StudentProfile() {
     degree: 'B.Tech',
     branch: 'Computer Science & Engineering',
     graduationYear: '2025',
+    cgpa: '',
+    activeBacklogs: '0',
+    careerGoals: '',
     location: '',
     resumeURL: '',
     about: '',
@@ -40,6 +43,9 @@ export default function StudentProfile() {
           degree: studentData.degree || 'B.Tech',
           branch: studentData.branch || 'Computer Science & Engineering',
           graduationYear: studentData.graduationYear || '2025',
+          cgpa: studentData.cgpa !== undefined && studentData.cgpa !== null ? String(studentData.cgpa) : '',
+          activeBacklogs: studentData.activeBacklogs !== undefined && studentData.activeBacklogs !== null ? String(studentData.activeBacklogs) : '0',
+          careerGoals: studentData.careerGoals || '',
           location: studentData.location || '',
           resumeURL: studentData.resumeURL || '',
           about: studentData.about || '',
@@ -74,6 +80,20 @@ export default function StudentProfile() {
       return;
     }
 
+    if (formData.cgpa !== '') {
+      const parsedCgpa = Number(formData.cgpa);
+      if (Number.isNaN(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 10) {
+        setError('CGPA must be a valid number between 0 and 10.');
+        return;
+      }
+    }
+
+    const parsedBacklogs = formData.activeBacklogs === '' ? 0 : Number(formData.activeBacklogs);
+    if (Number.isNaN(parsedBacklogs) || parsedBacklogs < 0 || parsedBacklogs > 20 || !Number.isInteger(parsedBacklogs)) {
+      setError('Active backlogs must be a whole number between 0 and 20.');
+      return;
+    }
+
     setSaving(true);
     try {
       await updateStudentProfile(currentUser.uid, {
@@ -85,6 +105,9 @@ export default function StudentProfile() {
         degree: formData.degree,
         branch: formData.branch,
         graduationYear: formData.graduationYear,
+        cgpa: formData.cgpa === '' ? '' : Number(formData.cgpa),
+        activeBacklogs: parsedBacklogs,
+        careerGoals: formData.careerGoals,
         location: formData.location,
         resumeURL: formData.resumeURL,
         about: formData.about,
@@ -267,6 +290,36 @@ export default function StudentProfile() {
             </div>
 
             <div className="form-group">
+              <label className="form-label">Current CGPA (0 – 10 scale)</label>
+              <input
+                type="number"
+                name="cgpa"
+                step="0.01"
+                min="0"
+                max="10"
+                className="form-input"
+                placeholder="e.g. 8.4"
+                value={formData.cgpa}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Active Backlogs (Count)</label>
+              <input
+                type="number"
+                name="activeBacklogs"
+                step="1"
+                min="0"
+                max="20"
+                className="form-input"
+                placeholder="0"
+                value={formData.activeBacklogs}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
               <label className="form-label">Resume Link (PDF URL / Google Drive)</label>
               <input
                 type="url"
@@ -283,10 +336,23 @@ export default function StudentProfile() {
         {/* Bio / About */}
         <div className="card" style={{ marginBottom: '24px' }}>
           <h3 style={{ fontSize: '1.1rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FileText size={18} style={{ color: 'var(--success)' }} /> About Me & Professional Summary
+            <FileText size={18} style={{ color: 'var(--success)' }} /> Career Goals & Professional Summary
           </h3>
 
           <div className="form-group">
+            <label className="form-label">Target Career Track / Goals</label>
+            <input
+              type="text"
+              name="careerGoals"
+              className="form-input"
+              placeholder="e.g. Full-Stack Web Engineering, Applied AI & Machine Learning, Cloud DevOps..."
+              value={formData.careerGoals}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">About Me & Engineering Summary</label>
             <textarea
               name="about"
               rows={4}

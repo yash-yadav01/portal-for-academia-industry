@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { getAllStudents, getOpportunities } from '../../services/firestoreService';
 import { calculateCurriculumSkillGap } from '../../utils/skillMatching';
+import { downloadCsvFile } from '../../utils/exportCsv';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import TiltCard from '../../components/TiltCard';
-import { BarChart3, TrendingUp, AlertTriangle, CheckCircle2, Info, Sparkles, Zap } from 'lucide-react';
+import { BarChart3, TrendingUp, AlertTriangle, CheckCircle2, Download, PlusCircle } from 'lucide-react';
 
 export default function SkillGapAnalysis() {
   const [students, setStudents] = useState([]);
@@ -53,6 +55,26 @@ export default function SkillGapAnalysis() {
     ? Math.round(gapAnalysis.reduce((acc, g) => acc + g.readinessRatio, 0) / gapAnalysis.length)
     : 0;
 
+  const handleExportMatrixCsv = () => {
+    const headers = [
+      'Skill Name',
+      'Industry Demand (Postings)',
+      'Student Supply (Students)',
+      'Net Deficit',
+      'Readiness Ratio (%)',
+      'Curriculum Action',
+    ];
+    const rows = gapAnalysis.map((item) => [
+      item.displayName,
+      item.demandCount,
+      item.supplyCount,
+      item.gap,
+      `${item.readinessRatio}%`,
+      item.gap > 0 ? `Conduct workshop / elective in ${item.displayName}` : 'Curriculum aligned',
+    ]);
+    downloadCsvFile('sih26044-skill-gap-matrix.csv', headers, rows);
+  };
+
   return (
     <div>
       {error && (
@@ -61,13 +83,18 @@ export default function SkillGapAnalysis() {
         </div>
       )}
 
-      <div style={{ marginBottom: '28px' }}>
-        <h2 style={{ fontSize: '1.5rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <BarChart3 style={{ color: 'var(--success)' }} /> Academia–Industry Skill Gap Intelligence Matrix
-        </h2>
-        <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-          Directly compares student competencies against active industry vacancy requirements to guide curriculum interventions.
-        </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '28px' }}>
+        <div>
+          <h2 style={{ fontSize: '1.5rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <BarChart3 style={{ color: 'var(--success)' }} /> Academia–Industry Skill Gap Intelligence Matrix
+          </h2>
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+            Directly compares student competencies against active industry vacancy requirements to guide curriculum interventions.
+          </p>
+        </div>
+        <button type="button" onClick={handleExportMatrixCsv} className="btn btn-secondary">
+          <Download size={16} /> Export Matrix CSV
+        </button>
       </div>
 
       {/* Summary Metrics Row with 3D TiltCards */}
@@ -229,9 +256,19 @@ export default function SkillGapAnalysis() {
                     </div>
                   </td>
                   <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                    {item.gap > 0
-                      ? `Urgent: Conduct workshop / elective in ${item.displayName}`
-                      : 'Curriculum aligned with industry expectations'}
+                    {item.gap > 0 ? (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                        <span>Urgent: Conduct workshop / elective in {item.displayName}</span>
+                        <Link
+                          to={`/institution/collaborations?skill=${encodeURIComponent(item.displayName)}&type=${encodeURIComponent('Curriculum Intervention')}`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          <PlusCircle size={13} /> Launch Intervention
+                        </Link>
+                      </div>
+                    ) : (
+                      'Curriculum aligned with industry expectations'
+                    )}
                   </td>
                 </tr>
               ))}

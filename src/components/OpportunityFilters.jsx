@@ -1,5 +1,6 @@
 import React from 'react';
 import SearchBar from './SearchBar';
+import { OPPORTUNITY_TYPE_LIST } from '../constants';
 
 export default function OpportunityFilters({
   searchQuery,
@@ -9,6 +10,8 @@ export default function OpportunityFilters({
   minMatch,
   onMinMatchChange,
   showMatchFilter = true,
+  eligibilityFilter = 'all',
+  onEligibilityFilterChange = null,
 }) {
   return (
     <div className="card" style={{ marginBottom: '24px', padding: '16px' }}>
@@ -21,22 +24,39 @@ export default function OpportunityFilters({
           />
         </div>
 
-        <div style={{ flex: '1', minWidth: 'min(100%, 140px)' }}>
+        <div style={{ flex: '1', minWidth: 'min(100%, 150px)' }}>
           <select
             className="form-select"
+            aria-label="Filter by opportunity type"
             value={selectedType}
             onChange={(e) => onTypeChange(e.target.value)}
           >
-            <option value="all">All Types (Jobs & Internships)</option>
-            <option value="Internship">Internships Only</option>
-            <option value="Job">Jobs Only</option>
+            <option value="all">All Opportunity Types</option>
+            {OPPORTUNITY_TYPE_LIST.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
           </select>
         </div>
+
+        {onEligibilityFilterChange && (
+          <div style={{ flex: '1', minWidth: 'min(100%, 150px)' }}>
+            <select
+              className="form-select"
+              aria-label="Filter by eligibility"
+              value={eligibilityFilter}
+              onChange={(e) => onEligibilityFilterChange(e.target.value)}
+            >
+              <option value="all">All Criteria</option>
+              <option value="eligible">Eligible Only</option>
+            </select>
+          </div>
+        )}
 
         {showMatchFilter && (
           <div style={{ flex: '1', minWidth: 'min(100%, 140px)' }}>
             <select
               className="form-select"
+              aria-label="Filter by minimum skill match"
               value={minMatch}
               onChange={(e) => onMinMatchChange(Number(e.target.value))}
             >
@@ -51,3 +71,4 @@ export default function OpportunityFilters({
     </div>
   );
 }
+

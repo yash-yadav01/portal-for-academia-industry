@@ -11,7 +11,7 @@ import SearchBar from '../../components/SearchBar';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import EmptyState from '../../components/EmptyState';
 import Modal from '../../components/Modal';
-import { sanitizeSafeUrl } from '../../utils/urlValidation';
+import { sanitizeSafeUrl, sanitizeSafeMediaUrl } from '../../utils/urlValidation';
 import {
   Users,
   GraduationCap,
@@ -319,11 +319,21 @@ export default function StudentDirectory() {
                     </span>
                   </div>
 
-                  {docItem.downloadURL && (
-                    <a href={docItem.downloadURL} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', marginBottom: '8px' }}>
-                      <ExternalLink size={12} /> Open Uploaded File
-                    </a>
-                  )}
+                  {(() => {
+                    const safeDocUrl = sanitizeSafeMediaUrl(docItem.downloadURL);
+                    if (!safeDocUrl) return null;
+                    return (
+                      <a
+                        href={safeDocUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download={safeDocUrl.startsWith('data:') ? (docItem.fileName || `${docItem.title || 'document'}.pdf`) : undefined}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', marginBottom: '8px' }}
+                      >
+                        <ExternalLink size={12} /> Open Uploaded File
+                      </a>
+                    );
+                  })()}
 
                   <input
                     type="text"

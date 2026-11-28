@@ -25,6 +25,7 @@ import {
   Radio,
   Cpu,
   AlertCircle,
+  Handshake,
 } from 'lucide-react';
 
 export default function RecruiterDashboard() {
@@ -129,12 +130,18 @@ export default function RecruiterDashboard() {
                 {profile?.industry ? `${profile.industry} • ${profile.location || 'Pan-India'}` : 'Manage active talent pipelines and evaluate candidates with algorithmic skill matching.'}
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               <Link to="/recruiter/opportunities/create" className="btn btn-primary" style={{ background: 'var(--purple-gradient)', borderRadius: '10px' }}>
                 <PlusCircle size={16} /> Post Opportunity
               </Link>
               <Link to="/recruiter/applicants" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
                 <Users size={16} /> Review Applicants
+              </Link>
+              <Link to="/recruiter/applicants?view=lifecycle" className="btn btn-outline" style={{ borderRadius: '10px' }}>
+                <UserCheck size={16} /> Active Engagements ({applications.filter(a => a.status === 'selected').length})
+              </Link>
+              <Link to="/recruiter/collaborations" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <Handshake size={16} /> Campus Collaborations
               </Link>
             </div>
           </div>
@@ -223,7 +230,10 @@ export default function RecruiterDashboard() {
               const student = studentMap.get(app.studentId) || { uid: app.studentId, name: 'Candidate' };
               const opp = oppMap.get(app.opportunityId);
               const matchResult = opp
-                ? calculateSkillMatch(student.skills || [], opp.requiredSkills, opp.preferredSkills)
+                ? calculateSkillMatch(student.skills || [], opp.requiredSkills, opp.preferredSkills, {
+                    studentProfile: student,
+                    opportunity: opp,
+                  })
                 : null;
 
               return (

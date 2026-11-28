@@ -104,7 +104,8 @@ export default function CandidateCard({
                 fontSize: '1rem',
                 fontWeight: 800,
                 color: isHighMatch ? 'var(--success)' : 'var(--primary)',
-                fontFamily: 'var(--font-heading)'
+                fontFamily: 'var(--font-heading)',
+                fontVariantNumeric: 'tabular-nums',
               }}>
                 {matchPct}%
               </span>
@@ -129,8 +130,11 @@ export default function CandidateCard({
               }} />
             </div>
 
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>{matchResult.matchedSkillCount} of {matchResult.totalRequiredSkills} Required Skills Met</span>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontVariantNumeric: 'tabular-nums' }}>
+              <span>
+                {matchResult.matchedSkillCount}/{matchResult.totalRequiredSkills} Required
+                {matchResult.hasWeightedPreferred ? ` · ${matchResult.matchedPreferredCount}/${matchResult.totalPreferredSkills} Preferred` : ''}
+              </span>
               <span style={{ color: isHighMatch ? 'var(--success)' : 'var(--text-muted)' }}>{isHighMatch ? 'High Alignment' : 'Moderate Alignment'}</span>
             </div>
           </div>

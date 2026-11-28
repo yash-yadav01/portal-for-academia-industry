@@ -7,6 +7,7 @@ import { calculateSkillMatch } from '../utils/skillMatching';
 export default function OpportunityCard({
   opportunity,
   studentSkills = [],
+  studentProfile = null,
   matchResult: providedMatchResult = null,
   onViewDetails,
   onApply,
@@ -19,11 +20,31 @@ export default function OpportunityCard({
 }) {
   const matchResult = providedMatchResult || (
     studentSkills.length > 0
-      ? calculateSkillMatch(studentSkills, opportunity.requiredSkills, opportunity.preferredSkills)
+      ? calculateSkillMatch(studentSkills, opportunity.requiredSkills, opportunity.preferredSkills, {
+          studentProfile,
+          opportunity,
+        })
       : null
   );
 
   const isHighMatch = matchResult && matchResult.matchPercentage >= 70;
+  const isIneligible = matchResult?.eligibility?.status === 'ineligible';
+  const typeColor =
+    opportunity.type === 'Internship'
+      ? 'var(--purple)'
+      : opportunity.type === 'Apprenticeship'
+        ? 'var(--success)'
+        : opportunity.type === 'Live Project'
+          ? 'var(--warning)'
+          : 'var(--primary)';
+  const typeBg =
+    opportunity.type === 'Internship'
+      ? 'var(--purple-light)'
+      : opportunity.type === 'Apprenticeship'
+        ? 'var(--success-light)'
+        : opportunity.type === 'Live Project'
+          ? 'var(--warning-light)'
+          : 'var(--primary-light)';
 
   return (
     <TiltCard maxTilt={8} scale={1.015} glare={true} style={{ height: '100%' }}>
@@ -44,16 +65,15 @@ export default function OpportunityCard({
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
-              color: opportunity.type === 'Internship' ? 'var(--purple)' : 'var(--primary)',
-              backgroundColor: opportunity.type === 'Internship' ? 'var(--purple-light)' : 'var(--primary-light)',
-              border: `1px solid ${opportunity.type === 'Internship' ? 'var(--border-color)' : 'var(--border-color)'}`,
+              color: typeColor,
+              backgroundColor: typeBg,
+              border: '1px solid var(--border-color)',
               padding: '3px 10px',
-              borderRadius: '9999px',
+              borderRadius: '6px',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px'
             }}>
-              <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: opportunity.type === 'Internship' ? 'var(--purple)' : 'var(--primary)' }}></span>
               {opportunity.type}
             </span>
             <h3 style={{ fontSize: '1.18rem', marginTop: '8px', color: 'var(--text-main)', fontWeight: 700 }}>
@@ -83,7 +103,8 @@ export default function OpportunityCard({
                 fontWeight: 800,
                 color: isHighMatch ? 'var(--success)' : 'var(--text-muted)',
                 lineHeight: 1.1,
-                fontFamily: 'var(--font-heading)'
+                fontFamily: 'var(--font-heading)',
+                fontVariantNumeric: 'tabular-nums',
               }}>
                 {matchResult.matchPercentage}%
               </div>
@@ -157,6 +178,25 @@ export default function OpportunityCard({
               </span>
             )}
           </div>
+          {matchResult?.eligibility?.checks?.length > 0 && (
+            <div style={{
+              marginTop: '10px',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              color:
+                matchResult.eligibility.status === 'ineligible'
+                  ? 'var(--danger)'
+                  : matchResult.eligibility.status === 'needs_profile'
+                    ? 'var(--warning)'
+                    : 'var(--success)',
+            }}>
+              {matchResult.eligibility.status === 'ineligible'
+                ? `Eligibility notice: ${matchResult.eligibility.reasons[0] || 'Check academic criteria'}`
+                : matchResult.eligibility.status === 'needs_profile'
+                  ? `Criteria: ${matchResult.eligibility.checks.map(c => c.label).join(' · ')} (update profile)`
+                  : `✓ Meets criteria (${matchResult.eligibility.checks.map(c => c.label).join(' · ')})`}
+            </div>
+          )}
         </div>
 
         {/* Bottom Actions */}
@@ -232,10 +272,13 @@ export default function OpportunityCard({
                 onApply && (
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => onApply(opportunity)}
+                    className={isIneligible ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'}
+                    disabled={isIneligible}
+                    title={isIneligible ? (matchResult?.eligibility?.reasons?.[0] || 'Academic eligibility criteria not met') : 'Apply to this opportunity'}
+                    style={isIneligible ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
+                    onClick={() => !isIneligible && onApply(opportunity)}
                   >
-                    Apply Now <ArrowRight size={14} />
+                    {isIneligible ? 'Ineligible' : <>Apply Now <ArrowRight size={14} /></>}
                   </button>
                 )
               )}

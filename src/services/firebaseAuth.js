@@ -46,10 +46,13 @@ export function getReadableAuthError(error) {
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is not enabled in Firebase Console. Enable it under Authentication > Sign-in method.';
     case 'auth/unauthorized-admin':
+    case 'auth/admin-rules-denied':
+    case 'auth/admin-verification-unavailable':
       return error.message || 'Unauthorized role access: Your email is not authorized for Institute Admin registration.';
     case 'auth/invalid-admin-code':
       return error.message || 'Invalid Institution Authorization Code.';
     case 'auth/role-mismatch':
+    case 'auth/unauthorized-role':
       return error.message || 'Unauthorized role access for this account.';
     case 'permission-denied':
       return 'Unauthorized role access: Permission denied by database security rules.';

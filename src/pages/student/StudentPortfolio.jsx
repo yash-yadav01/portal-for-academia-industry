@@ -20,7 +20,7 @@ import {
   validatePortfolioImageFile,
   formatFileSize,
 } from '../../services/storageService';
-import { isValidSafeUrl, sanitizeSafeUrl } from '../../utils/urlValidation';
+import { isValidSafeUrl, sanitizeSafeUrl, sanitizeSafeMediaUrl } from '../../utils/urlValidation';
 import { isFirebaseConfigured, isStorageConfigured } from '../../services/firebase';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import Modal from '../../components/Modal';
@@ -1011,36 +1011,39 @@ export default function StudentPortfolio() {
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {docItem.downloadURL ? (
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewDoc(docItem)}
-                          className="btn btn-secondary btn-sm"
-                        >
-                          <Eye size={13} /> Preview
-                        </button>
-                        <a
-                          href={docItem.downloadURL}
-                          download={docItem.fileName || `${docItem.title || 'document'}.pdf`}
-                          className="btn btn-secondary btn-sm"
-                        >
-                          <Download size={13} /> Download
-                        </a>
-                        {docItem.downloadURL.startsWith('http') && (
-                          <a
-                            href={docItem.downloadURL}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                    {(() => {
+                      const safeDocUrl = sanitizeSafeMediaUrl(docItem.downloadURL);
+                      return safeDocUrl ? (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ ...docItem, downloadURL: safeDocUrl })}
                             className="btn btn-secondary btn-sm"
                           >
-                            <ExternalLink size={13} /> Open
+                            <Eye size={13} /> Preview
+                          </button>
+                          <a
+                            href={safeDocUrl}
+                            download={docItem.fileName || `${docItem.title || 'document'}.pdf`}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <Download size={13} /> Download
                           </a>
-                        )}
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Metadata stored</span>
-                    )}
+                          {safeDocUrl.startsWith('http') && (
+                            <a
+                              href={safeDocUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn btn-secondary btn-sm"
+                            >
+                              <ExternalLink size={13} /> Open
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Metadata stored</span>
+                      );
+                    })()}
 
                     <button
                       type="button"
@@ -1151,6 +1154,7 @@ export default function StudentPortfolio() {
               {projects.map((proj) => {
                 const safeProjectUrl = sanitizeSafeUrl(proj.projectUrl || proj.repoUrl);
                 const safeLive = sanitizeSafeUrl(proj.liveUrl);
+                const safeImageUrl = sanitizeSafeMediaUrl(proj.imageUrl);
                 const techTags = String(proj.techStack || '')
                   .split(',')
                   .map((t) => t.trim())
@@ -1199,7 +1203,7 @@ export default function StudentPortfolio() {
                       </div>
                     </div>
 
-                    {proj.imageUrl && (
+                    {safeImageUrl && (
                       <div style={{ marginTop: '10px' }}>
                         <button
                           type="button"
@@ -1207,14 +1211,14 @@ export default function StudentPortfolio() {
                             setPreviewDoc({
                               title: proj.title,
                               fileName: proj.imageFileName || `${proj.title}.png`,
-                              downloadURL: proj.imageUrl,
+                              downloadURL: safeImageUrl,
                               mimeType: 'image/png',
                             })
                           }
                           style={{ padding: 0, border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', background: 'transparent', cursor: 'pointer', display: 'block', width: '100%' }}
                         >
                           <img
-                            src={proj.imageUrl}
+                            src={safeImageUrl}
                             alt={proj.title}
                             style={{ width: '100%', maxHeight: '160px', objectFit: 'cover', display: 'block' }}
                           />
@@ -1288,6 +1292,7 @@ export default function StudentPortfolio() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {achievements.map((ach) => {
                 const safeCredentialUrl = sanitizeSafeUrl(ach.credentialUrl);
+                const safeAttachmentUrl = sanitizeSafeMediaUrl(ach.attachmentUrl);
                 const dateLabel = ach.achievementDate
                   ? formatDisplayDate(ach.achievementDate)
                   : ach.year || '';
@@ -1342,14 +1347,14 @@ export default function StudentPortfolio() {
                       </p>
                     )}
 
-                    {(safeCredentialUrl || ach.attachmentUrl) && (
+                    {(safeCredentialUrl || safeAttachmentUrl) && (
                       <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                         {safeCredentialUrl && (
                           <a href={safeCredentialUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
                             <ShieldCheck size={13} /> Verify Credential
                           </a>
                         )}
-                        {ach.attachmentUrl && (
+                        {safeAttachmentUrl && (
                           <>
                             <button
                               type="button"
@@ -1357,7 +1362,7 @@ export default function StudentPortfolio() {
                                 setPreviewDoc({
                                   title: ach.title,
                                   fileName: ach.attachmentFileName || 'certificate',
-                                  downloadURL: ach.attachmentUrl,
+                                  downloadURL: safeAttachmentUrl,
                                   mimeType: ach.attachmentMimeType || 'application/pdf',
                                 })
                               }
@@ -1366,7 +1371,7 @@ export default function StudentPortfolio() {
                               <Eye size={13} /> Preview Certificate
                             </button>
                             <a
-                              href={ach.attachmentUrl}
+                              href={safeAttachmentUrl}
                               download={ach.attachmentFileName || 'certificate'}
                               className="btn btn-secondary btn-sm"
                             >
@@ -1765,60 +1770,65 @@ export default function StudentPortfolio() {
       </Modal>
 
       {/* Document / Certificate / Image Preview Modal */}
-      <Modal
-        isOpen={Boolean(previewDoc)}
-        onClose={() => setPreviewDoc(null)}
-        title={previewDoc?.title || 'Document Preview'}
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', width: '100%', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              {previewDoc?.fileName}{previewDoc?.sizeBytes ? ` (${formatFileSize(previewDoc.sizeBytes)})` : ''}
-            </span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {previewDoc?.downloadURL && (
-                <a
-                  href={previewDoc.downloadURL}
-                  download={previewDoc.fileName || 'portfolio-document'}
-                  className="btn btn-secondary btn-sm"
-                >
-                  <Download size={13} /> Download
-                </a>
-              )}
-              {previewDoc?.downloadURL?.startsWith('http') && (
-                <a
-                  href={previewDoc.downloadURL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-secondary btn-sm"
-                >
-                  <ExternalLink size={13} /> Open in New Tab
-                </a>
-              )}
-              <button type="button" onClick={() => setPreviewDoc(null)} className="btn btn-primary btn-sm">
-                Close
-              </button>
-            </div>
-          </div>
-        }
-      >
-        {previewDoc?.downloadURL ? (
-          previewDoc.mimeType?.startsWith('image/') ? (
-            <img
-              src={previewDoc.downloadURL}
-              alt={previewDoc.title || 'Portfolio document preview'}
-              style={{ maxWidth: '100%', maxHeight: '65vh', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: 'var(--border-radius)' }}
-            />
-          ) : (
-            <iframe
-              src={previewDoc.downloadURL}
-              title={previewDoc.title || 'PDF Preview'}
-              style={{ width: '100%', height: '65vh', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius)', backgroundColor: '#fff' }}
-            />
-          )
-        ) : (
-          <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>No preview available for this document.</p>
-        )}
-      </Modal>
+      {(() => {
+        const safePreviewUrl = sanitizeSafeMediaUrl(previewDoc?.downloadURL);
+        return (
+          <Modal
+            isOpen={Boolean(previewDoc)}
+            onClose={() => setPreviewDoc(null)}
+            title={previewDoc?.title || 'Document Preview'}
+            footer={
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', width: '100%', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  {previewDoc?.fileName}{previewDoc?.sizeBytes ? ` (${formatFileSize(previewDoc.sizeBytes)})` : ''}
+                </span>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {safePreviewUrl && (
+                    <a
+                      href={safePreviewUrl}
+                      download={previewDoc.fileName || 'portfolio-document'}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <Download size={13} /> Download
+                    </a>
+                  )}
+                  {safePreviewUrl.startsWith('http') && (
+                    <a
+                      href={safePreviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <ExternalLink size={13} /> Open in New Tab
+                    </a>
+                  )}
+                  <button type="button" onClick={() => setPreviewDoc(null)} className="btn btn-primary btn-sm">
+                    Close
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            {safePreviewUrl ? (
+              previewDoc.mimeType?.startsWith('image/') ? (
+                <img
+                  src={safePreviewUrl}
+                  alt={previewDoc.title || 'Portfolio document preview'}
+                  style={{ maxWidth: '100%', maxHeight: '65vh', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: 'var(--border-radius)' }}
+                />
+              ) : (
+                <iframe
+                  src={safePreviewUrl}
+                  title={previewDoc.title || 'PDF Preview'}
+                  style={{ width: '100%', height: '65vh', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius)', backgroundColor: '#fff' }}
+                />
+              )
+            ) : (
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>No preview available for this document.</p>
+            )}
+          </Modal>
+        );
+      })()}
 
       {/* Delete Document Confirmation Modal */}
       <Modal

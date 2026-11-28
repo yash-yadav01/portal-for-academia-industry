@@ -16,6 +16,7 @@ export default function StudentSaved() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [savedOpps, setSavedOpps] = useState([]);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [studentSkills, setStudentSkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -36,6 +37,7 @@ export default function StudentSaved() {
           .filter(Boolean);
 
         setSavedOpps(enriched);
+        setStudentProfile(profile || null);
         setStudentSkills(profile?.skills || []);
       } catch (err) {
         console.error('Error loading saved postings:', err);
@@ -94,6 +96,7 @@ export default function StudentSaved() {
               key={opp.id}
               opportunity={opp}
               studentSkills={studentSkills}
+              studentProfile={studentProfile}
               isSaved={true}
               onToggleSave={() => handleRemove(opp.id)}
               onViewDetails={() => navigate(`/student/opportunities?highlight=${opp.id}`)}

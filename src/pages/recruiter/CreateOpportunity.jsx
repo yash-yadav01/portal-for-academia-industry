@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { createOpportunity, getRecruiterProfile } from '../../services/firestoreService';
-import { COMMON_SKILLS, OPPORTUNITY_TYPES } from '../../constants';
+import { COMMON_SKILLS, DEPARTMENTS, OPPORTUNITY_TYPES, OPPORTUNITY_TYPE_LIST } from '../../constants';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import SkillTag from '../../components/SkillTag';
 import { PlusCircle, Plus, ArrowLeft, Briefcase, AlertCircle } from 'lucide-react';
@@ -25,6 +25,11 @@ export default function CreateOpportunity() {
     compensation: '',
     deadline: '',
     openings: 2,
+    minCGPA: '',
+    graduationYears: '',
+    maxBacklogs: '',
+    branches: [],
+    mentorName: '',
   });
 
   const [requiredSkills, setRequiredSkills] = useState(['Python', 'React']);
@@ -80,6 +85,18 @@ export default function CreateOpportunity() {
     setPreferredSkills(prev => prev.filter(s => s.toLowerCase() !== skillName.toLowerCase()));
   };
 
+  const toggleBranch = (branchName) => {
+    setFormData(prev => {
+      const exists = prev.branches.includes(branchName);
+      return {
+        ...prev,
+        branches: exists
+          ? prev.branches.filter(b => b !== branchName)
+          : [...prev.branches, branchName],
+      };
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -90,6 +107,23 @@ export default function CreateOpportunity() {
 
     setSaving(true);
     try {
+      const parsedYears = formData.graduationYears
+        .split(',')
+        .map(y => y.trim())
+        .filter(Boolean);
+      const parsedMinCgpa = formData.minCGPA !== '' ? Number(formData.minCGPA) : null;
+      const parsedMaxBacklogs = formData.maxBacklogs !== '' ? Number(formData.maxBacklogs) : null;
+      const hasBranches = formData.branches.length > 0;
+      const eligibility =
+        parsedMinCgpa !== null || parsedYears.length > 0 || parsedMaxBacklogs !== null || hasBranches
+          ? {
+              ...(parsedMinCgpa !== null && !Number.isNaN(parsedMinCgpa) ? { minCGPA: parsedMinCgpa } : {}),
+              ...(parsedYears.length > 0 ? { graduationYears: parsedYears } : {}),
+              ...(parsedMaxBacklogs !== null && !Number.isNaN(parsedMaxBacklogs) ? { maxBacklogs: parsedMaxBacklogs } : {}),
+              ...(hasBranches ? { branches: formData.branches } : {}),
+            }
+          : null;
+
       await createOpportunity({
         recruiterId: currentUser.uid,
         companyName: companyProfile?.companyName || 'Recruiting Partner',
@@ -98,6 +132,8 @@ export default function CreateOpportunity() {
         description: formData.description,
         requiredSkills,
         preferredSkills,
+        ...(eligibility ? { eligibility } : {}),
+        ...(formData.mentorName.trim() ? { mentorName: formData.mentorName.trim() } : {}),
         location: formData.location,
         duration: formData.duration,
         compensation: formData.compensation,
@@ -167,8 +203,9 @@ export default function CreateOpportunity() {
                 value={formData.type}
                 onChange={handleChange}
               >
-                <option value={OPPORTUNITY_TYPES.INTERNSHIP}>Internship</option>
-                <option value={OPPORTUNITY_TYPES.JOB}>Full-Time Job Placement</option>
+                {OPPORTUNITY_TYPE_LIST.map(t => (
+                  <option key={t} value={t}>{t === OPPORTUNITY_TYPES.JOB ? 'Full-Time Job Placement' : t}</option>
+                ))}
               </select>
             </div>
 
@@ -233,6 +270,92 @@ export default function CreateOpportunity() {
                 onChange={handleChange}
                 required
               />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Minimum CGPA Eligibility (Optional)</label>
+              <input
+                type="number"
+                name="minCGPA"
+                step="0.1"
+                min="0"
+                max="10"
+                className="form-input"
+                placeholder="e.g. 7.0 (leave blank for none)"
+                value={formData.minCGPA}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Eligible Graduation Years (Optional)</label>
+              <input
+                type="text"
+                name="graduationYears"
+                className="form-input"
+                placeholder="e.g. 2025, 2026"
+                value={formData.graduationYears}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Maximum Active Backlogs (Optional)</label>
+              <input
+                type="number"
+                name="maxBacklogs"
+                min="0"
+                max="10"
+                className="form-input"
+                placeholder="e.g. 0 (leave blank for no limit)"
+                value={formData.maxBacklogs}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Industry Mentor / Lead (Optional)</label>
+              <input
+                type="text"
+                name="mentorName"
+                className="form-input"
+                placeholder="e.g. Vikram Malhotra (Principal Architect)"
+                value={formData.mentorName}
+                onChange={handleChange}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Eligible Engineering Branches (Optional — leave unchecked for all branches)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '12px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius)', backgroundColor: 'var(--bg-subtle)' }}>
+              {DEPARTMENTS.map(dept => {
+                const checked = formData.branches.includes(dept);
+                return (
+                  <label
+                    key={dept}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '0.82rem',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      border: `1px solid ${checked ? 'var(--primary)' : 'var(--border-color)'}`,
+                      backgroundColor: checked ? 'var(--primary-light)' : 'var(--bg-card)',
+                      color: 'var(--text-main)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleBranch(dept)}
+                    />
+                    {dept}
+                  </label>
+                );
+              })}
             </div>
           </div>
 

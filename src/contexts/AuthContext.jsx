@@ -17,25 +17,24 @@ import {
   updateRecruiterProfile,
   updateInstitutionProfile,
 } from '../services/firestoreService';
-import { ROLES } from '../constants';
+import { ROLES, ROLE_LABELS, normalizeRole } from '../constants';
 
 const AuthContext = createContext(null);
-
-const ROLE_LABELS = {
-  [ROLES.STUDENT]: 'Student',
-  [ROLES.RECRUITER]: 'Recruiter / Industry',
-  [ROLES.INSTITUTION_ADMIN]: 'Institute Admin',
-};
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [userRole, setUserRole] = useState(null);
   const [loading, setLoading] = useState(true);
   const [needsRoleSelection, setNeedsRoleSelection] = useState(false);
+  const [roleNotice, setRoleNotice] = useState('');
+  const [authError, setAuthError] = useState('');
   const authActionInProgressRef = useRef(false);
 
+  const clearRoleNotice = () => setRoleNotice('');
+  const clearAuthError = () => setAuthError('');
+
   // Sync profile & role whenever authenticated Firebase user changes
-  const syncUserProfile = async (rawUser, { force = false } = {}) => {
+  const syncUserProfile = async (rawUser, { force = false, throwOnInvalidRole = false } = {}) => {
     if (!force && authActionInProgressRef.current) {
       return null;
     }
@@ -44,25 +43,49 @@ export function AuthProvider({ children }) {
       setCurrentUser(null);
       setUserRole(null);
       setNeedsRoleSelection(false);
+      setRoleNotice('');
       setLoading(false);
       return null;
     }
 
     try {
       const profile = await getUserProfile(rawUser.uid);
-      if (profile && profile.role) {
-        const mergedUser = { ...rawUser, ...profile };
+      const canonicalRole = normalizeRole(profile?.role ?? profile?.rawRole);
+
+      if (profile && canonicalRole) {
+        const mergedUser = { ...rawUser, ...profile, role: canonicalRole };
         setCurrentUser(mergedUser);
-        setUserRole(profile.role);
+        setUserRole(canonicalRole);
         setNeedsRoleSelection(false);
+        setAuthError('');
         return mergedUser;
-      } else {
-        setCurrentUser(rawUser);
-        setUserRole(null);
-        setNeedsRoleSelection(true);
-        return { ...rawUser, role: null };
       }
+
+      if (profile && profile.rawRole && !canonicalRole) {
+        await logOutUser();
+        setCurrentUser(null);
+        setUserRole(null);
+        setNeedsRoleSelection(false);
+        setRoleNotice('');
+        const invalidRoleMessage =
+          'Unauthorized role access: This account has an unrecognized role and cannot sign in.';
+        setAuthError(invalidRoleMessage);
+        if (throwOnInvalidRole) {
+          const roleErr = new Error(invalidRoleMessage);
+          roleErr.code = 'auth/unauthorized-role';
+          throw roleErr;
+        }
+        return null;
+      }
+
+      setCurrentUser(rawUser);
+      setUserRole(null);
+      setNeedsRoleSelection(true);
+      return { ...rawUser, role: null };
     } catch (error) {
+      if (error?.code === 'auth/unauthorized-role') {
+        throw error;
+      }
       console.error('[AuthContext] Error syncing profile:', error);
       setCurrentUser(rawUser);
       setUserRole(null);
@@ -86,6 +109,8 @@ export function AuthProvider({ children }) {
   // Google Login (existing OAuth popup preserved)
   const loginWithGoogle = async () => {
     setLoading(true);
+    setAuthError('');
+    setRoleNotice('');
     authActionInProgressRef.current = true;
     try {
       const firebaseUser = await signInWithGoogle();
@@ -95,7 +120,10 @@ export function AuthProvider({ children }) {
         email: normalizeEmail(firebaseUser.email || ''),
         photoURL: firebaseUser.photoURL || '',
       };
-      const synced = await syncUserProfile(normalized, { force: true });
+      const synced = await syncUserProfile(normalized, {
+        force: true,
+        throwOnInvalidRole: true,
+      });
       return synced || normalized;
     } catch (error) {
       setLoading(false);
@@ -105,38 +133,58 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Real Email & Password Login
+  // Real Email & Password Login — authenticates credentials and routes to trusted normalized role
   const loginWithEmail = async ({ email, password, expectedRole }) => {
     setLoading(true);
+    setAuthError('');
+    setRoleNotice('');
     authActionInProgressRef.current = true;
     try {
       const user = await loginWithEmailPassword({ email, password });
       const profile = await getUserProfile(user.uid);
 
-      if (!profile || !profile.role) {
+      if (!profile || (!profile.role && !profile.rawRole)) {
         setCurrentUser(user);
         setUserRole(null);
         setNeedsRoleSelection(true);
         return { user, role: null, needsRoleSelection: true };
       }
 
-      if (expectedRole && profile.role !== expectedRole) {
+      const trustedRole = normalizeRole(profile.role ?? profile.rawRole);
+      if (!trustedRole) {
         await logOutUser();
         setCurrentUser(null);
         setUserRole(null);
         setNeedsRoleSelection(false);
-        const mismatchErr = new Error(
-          `Unauthorized role access: This account is registered as "${ROLE_LABELS[profile.role] || profile.role}". Please select the ${ROLE_LABELS[profile.role] || profile.role} role to sign in.`
+        const invalidRoleErr = new Error(
+          'Unauthorized role access: This account has an unrecognized role and cannot sign in.'
         );
-        mismatchErr.code = 'auth/role-mismatch';
-        throw mismatchErr;
+        invalidRoleErr.code = 'auth/unauthorized-role';
+        throw invalidRoleErr;
       }
 
-      const mergedUser = { ...user, ...profile };
+      const normalizedExpected = normalizeRole(expectedRole);
+      const redirectedFromRoleMismatch = Boolean(
+        normalizedExpected && normalizedExpected !== trustedRole
+      );
+
+      const mergedUser = { ...user, ...profile, role: trustedRole };
       setCurrentUser(mergedUser);
-      setUserRole(profile.role);
+      setUserRole(trustedRole);
       setNeedsRoleSelection(false);
-      return { user: mergedUser, role: profile.role, needsRoleSelection: false };
+
+      if (redirectedFromRoleMismatch) {
+        setRoleNotice(
+          `Signed in with your registered ${ROLE_LABELS[trustedRole] || trustedRole} account and redirected to your workspace.`
+        );
+      }
+
+      return {
+        user: mergedUser,
+        role: trustedRole,
+        needsRoleSelection: false,
+        redirectedFromRoleMismatch,
+      };
     } finally {
       authActionInProgressRef.current = false;
       setLoading(false);
@@ -145,11 +193,14 @@ export function AuthProvider({ children }) {
 
   // Real Email & Password Registration for Student, Recruiter, and authorized Institute Admin
   const registerWithEmail = async ({ role, formData }) => {
-    if (![ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(role)) {
+    const requestedRole = normalizeRole(role);
+    if (![ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
       throw new Error('Invalid role selected for registration.');
     }
 
     setLoading(true);
+    setAuthError('');
+    setRoleNotice('');
     authActionInProgressRef.current = true;
     let createdFirebaseUser = null;
 
@@ -162,7 +213,7 @@ export function AuthProvider({ children }) {
       createdFirebaseUser = firebaseUser;
 
       // Institute Admin requires authorized pre-approved email (and optional code)
-      if (role === ROLES.INSTITUTION_ADMIN) {
+      if (requestedRole === ROLES.INSTITUTION_ADMIN) {
         await verifyInstitutionAdminAuthorization(
           formData.email,
           formData.authorizationCode || ''
@@ -175,9 +226,9 @@ export function AuthProvider({ children }) {
         name: formData.name.trim(),
         email: normalizedEmail,
         photoURL: normalizedUser.photoURL || '',
-        role,
+        role: requestedRole,
         createdAt: new Date().toISOString(),
-        ...(role === ROLES.INSTITUTION_ADMIN && formData.authorizationCode?.trim()
+        ...(requestedRole === ROLES.INSTITUTION_ADMIN && formData.authorizationCode?.trim()
           ? { adminAuthCode: formData.authorizationCode.trim() }
           : {}),
       };
@@ -185,7 +236,7 @@ export function AuthProvider({ children }) {
       await createUserProfile(profileData);
 
       // Create role-specific Firestore document
-      if (role === ROLES.STUDENT) {
+      if (requestedRole === ROLES.STUDENT) {
         await updateStudentProfile(normalizedUser.uid, {
           uid: normalizedUser.uid,
           name: formData.name.trim(),
@@ -200,7 +251,7 @@ export function AuthProvider({ children }) {
           resumeURL: '',
           about: '',
         });
-      } else if (role === ROLES.RECRUITER) {
+      } else if (requestedRole === ROLES.RECRUITER) {
         await updateRecruiterProfile(normalizedUser.uid, {
           uid: normalizedUser.uid,
           name: formData.name.trim(),
@@ -212,7 +263,7 @@ export function AuthProvider({ children }) {
           description: (formData.description || '').trim(),
           logoURL: '',
         });
-      } else if (role === ROLES.INSTITUTION_ADMIN) {
+      } else if (requestedRole === ROLES.INSTITUTION_ADMIN) {
         await updateInstitutionProfile(normalizedUser.uid, {
           uid: normalizedUser.uid,
           adminName: formData.name.trim(),
@@ -228,9 +279,9 @@ export function AuthProvider({ children }) {
 
       const mergedUser = { ...normalizedUser, ...profileData };
       setCurrentUser(mergedUser);
-      setUserRole(role);
+      setUserRole(requestedRole);
       setNeedsRoleSelection(false);
-      return { user: mergedUser, role };
+      return { user: mergedUser, role: requestedRole };
     } catch (error) {
       if (createdFirebaseUser) {
         await rollbackFailedRegistration(createdFirebaseUser);
@@ -248,9 +299,22 @@ export function AuthProvider({ children }) {
   // Assign Role to First-Time Google User (with Institute Admin authorization check)
   const assignRole = async (role, extraData = {}) => {
     if (!currentUser) return;
+    const requestedRole = normalizeRole(role);
+    if (![ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
+      throw new Error('Invalid role selected.');
+    }
+
     setLoading(true);
+    setAuthError('');
     try {
-      if (role === ROLES.INSTITUTION_ADMIN) {
+      const existingProfile = await getUserProfile(currentUser.uid);
+      if (existingProfile && (existingProfile.role || existingProfile.rawRole)) {
+        const err = new Error('Account role is already assigned and cannot be modified.');
+        err.code = 'auth/unauthorized-role';
+        throw err;
+      }
+
+      if (requestedRole === ROLES.INSTITUTION_ADMIN) {
         await verifyInstitutionAdminAuthorization(
           currentUser.email,
           extraData.authorizationCode || ''
@@ -262,16 +326,16 @@ export function AuthProvider({ children }) {
         name: currentUser.name || currentUser.displayName || 'Authenticated User',
         email: (currentUser.email || '').toLowerCase(),
         photoURL: currentUser.photoURL || '',
-        role,
+        role: requestedRole,
         createdAt: new Date().toISOString(),
-        ...(role === ROLES.INSTITUTION_ADMIN && extraData.authorizationCode?.trim()
+        ...(requestedRole === ROLES.INSTITUTION_ADMIN && extraData.authorizationCode?.trim()
           ? { adminAuthCode: extraData.authorizationCode.trim() }
           : {}),
       };
 
       await createUserProfile(profileData);
 
-      if (role === ROLES.STUDENT) {
+      if (requestedRole === ROLES.STUDENT) {
         await updateStudentProfile(currentUser.uid, {
           uid: currentUser.uid,
           name: profileData.name,
@@ -286,7 +350,7 @@ export function AuthProvider({ children }) {
           resumeURL: '',
           about: '',
         });
-      } else if (role === ROLES.RECRUITER) {
+      } else if (requestedRole === ROLES.RECRUITER) {
         await updateRecruiterProfile(currentUser.uid, {
           uid: currentUser.uid,
           name: profileData.name,
@@ -298,7 +362,7 @@ export function AuthProvider({ children }) {
           description: '',
           logoURL: '',
         });
-      } else if (role === ROLES.INSTITUTION_ADMIN) {
+      } else if (requestedRole === ROLES.INSTITUTION_ADMIN) {
         await updateInstitutionProfile(currentUser.uid, {
           uid: currentUser.uid,
           adminName: profileData.name,
@@ -313,7 +377,7 @@ export function AuthProvider({ children }) {
       }
 
       setCurrentUser({ ...currentUser, ...profileData });
-      setUserRole(role);
+      setUserRole(requestedRole);
       setNeedsRoleSelection(false);
     } catch (error) {
       console.error('[AuthContext] Failed to assign role:', error);
@@ -331,6 +395,8 @@ export function AuthProvider({ children }) {
       setCurrentUser(null);
       setUserRole(null);
       setNeedsRoleSelection(false);
+      setRoleNotice('');
+      setAuthError('');
     } finally {
       setLoading(false);
     }
@@ -345,6 +411,10 @@ export function AuthProvider({ children }) {
     userRole,
     loading,
     needsRoleSelection,
+    roleNotice,
+    authError,
+    clearRoleNotice,
+    clearAuthError,
     loginWithGoogle,
     loginWithEmail,
     registerWithEmail,

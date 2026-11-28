@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { ROLES } from '../constants';
+import { ROLES, normalizeRole, getDashboardPath } from '../constants';
 import {
   GraduationCap,
   Briefcase,
@@ -44,15 +44,17 @@ export default function LandingPage() {
     };
   }, [mobileMenuOpen]);
 
+  const normalizedUserRole = normalizeRole(userRole);
+  const userDashboardPath = getDashboardPath(normalizedUserRole);
+
   const handleRolePortalEntry = (role) => {
     setMobileMenuOpen(false);
-    if (isAuthenticated && userRole === role) {
-      if (role === ROLES.STUDENT) navigate('/student/dashboard');
-      else if (role === ROLES.RECRUITER) navigate('/recruiter/dashboard');
-      else if (role === ROLES.INSTITUTION_ADMIN) navigate('/institution/dashboard');
+    const canonicalRole = normalizeRole(role) || ROLES.STUDENT;
+    if (isAuthenticated && normalizedUserRole) {
+      navigate(getDashboardPath(normalizedUserRole));
       return;
     }
-    navigate(`/login?role=${encodeURIComponent(role)}`);
+    navigate(`/login?role=${encodeURIComponent(canonicalRole)}`);
   };
 
   return (
@@ -128,15 +130,9 @@ export default function LandingPage() {
         <div className="desktop-landing-controls" style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
           <ThemeToggle showLabel={false} />
 
-          {isAuthenticated ? (
+          {isAuthenticated && normalizedUserRole ? (
             <Link
-              to={
-                userRole === ROLES.STUDENT
-                  ? '/student/dashboard'
-                  : userRole === ROLES.RECRUITER
-                  ? '/recruiter/dashboard'
-                  : '/institution/dashboard'
-              }
+              to={userDashboardPath}
               className="btn btn-primary"
               style={{ borderRadius: '9999px', padding: '9px 20px' }}
             >
@@ -212,15 +208,9 @@ export default function LandingPage() {
 
         <div className="mobile-nav-content">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {isAuthenticated ? (
+            {isAuthenticated && normalizedUserRole ? (
               <Link
-                to={
-                  userRole === ROLES.STUDENT
-                    ? '/student/dashboard'
-                    : userRole === ROLES.RECRUITER
-                    ? '/recruiter/dashboard'
-                    : '/institution/dashboard'
-                }
+                to={userDashboardPath}
                 onClick={() => setMobileMenuOpen(false)}
                 className="btn btn-primary"
                 style={{ width: '100%', borderRadius: '10px' }}
@@ -610,8 +600,8 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Role-Based Portal Access Bar */}
-          <TiltCard maxTilt={4} scale={1.008} glare={true} style={{ maxWidth: '920px', margin: '0 auto 48px' }}>
+          {/* Role-Based Portal Access Bar (static surface for reliable clicks & touch) */}
+          <div style={{ maxWidth: '920px', margin: '0 auto 48px', position: 'relative', zIndex: 2 }}>
             <div className="card" style={{
               padding: '22px 24px',
               textAlign: 'left',
@@ -671,7 +661,7 @@ export default function LandingPage() {
                 </button>
               </div>
             </div>
-          </TiltCard>
+          </div>
         </section>
 
         {/* Embedded CSS for Landing Page Responsiveness */}
@@ -743,17 +733,17 @@ export default function LandingPage() {
                   </div>
                   <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Students</h3>
                   <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Map your technical competencies with verified proficiencies, calculate instant match percentages with live industry vacancies, and pinpoint exact skill gaps before applying.
+                    Validate competencies with timed assessments, build a campus-verified digital portfolio, track weighted role matches, and earn verifiable completion certificates.
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Automated Skill Gap Calculation
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Skill Assessments & Verified Portfolio
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Verified Internship & Placement Board
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Role Match & Career Guidance
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Real-time Application Status Timeline
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Milestone Logs & Verifiable Certificates
                     </li>
                   </ul>
                 </div>
@@ -779,17 +769,17 @@ export default function LandingPage() {
                   </div>
                   <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Industry & Recruiters</h3>
                   <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Publish vacancies with precise skill requirements. Let our matching engine rank candidates based on competency compatibility, reducing recruitment turnaround times.
+                    Publish internships, apprenticeships, and live projects with eligibility rules, review weekly intern milestones, issue signed credentials, and launch campus MoUs.
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Instant Candidate Compatibility Score
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Candidate Match & Eligibility
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Opportunity Creation & Status Control
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weekly Milestone Review & Sign-Off
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Direct Access to Student Talent Pools
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Campus Hackathons, MoUs & Guest Talks
                     </li>
                   </ul>
                 </div>
@@ -815,17 +805,17 @@ export default function LandingPage() {
                   </div>
                   <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Academic Institutions</h3>
                   <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Compare your student body's skill supply against real-time industry demands. Identify missing curriculum technologies and track college-wide placement conversion rates.
+                    Verify student portfolios, track curriculum skill gaps against market demand, govern industry collaborations, and export NAAC/NIRF placement readiness reports.
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Curriculum Skill Gap Demand Matrix
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Curriculum Skill Gap & NAAC/NIRF Exports
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Student Directory with Branch & Skill Filters
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Portfolio Verification & Credential Audit
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Placement Funnel Conversion Metrics
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Industry MoU & Collaboration Governance
                     </li>
                   </ul>
                 </div>

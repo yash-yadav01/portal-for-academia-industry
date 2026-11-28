@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { ROLES, DEPARTMENTS } from '../constants';
+import { ROLES, DEPARTMENTS, normalizeRole, getDashboardPath } from '../constants';
 import { isFirebaseConfigured } from '../services/firebase';
 import { getReadableAuthError } from '../services/firebaseAuth';
 import {
@@ -22,7 +22,6 @@ import {
 import LoadingSpinner from '../components/LoadingSpinner';
 import BackgroundEffects from '../components/BackgroundEffects';
 import HeroEcosystem3D from '../components/HeroEcosystem3D';
-import TiltCard from '../components/TiltCard';
 import ThemeToggle from '../components/ThemeToggle';
 
 const ROLE_OPTIONS = [
@@ -49,13 +48,6 @@ const ROLE_OPTIONS = [
   },
 ];
 
-function getDashboardPath(role) {
-  if (role === ROLES.STUDENT) return '/student/dashboard';
-  if (role === ROLES.RECRUITER) return '/recruiter/dashboard';
-  if (role === ROLES.INSTITUTION_ADMIN) return '/institution/dashboard';
-  return '/';
-}
-
 export default function LoginPage() {
   const {
     loginWithGoogle,
@@ -68,6 +60,8 @@ export default function LoginPage() {
     userRole,
     isAuthenticated,
     needsRoleSelection,
+    authError,
+    clearAuthError,
     loading,
   } = useAuth();
 
@@ -114,19 +108,21 @@ export default function LoginPage() {
     authorizationCode: '',
   });
 
-  // Sync optional ?role= query param from LandingPage
+  // Sync optional ?role= query param for UI tab pre-selection only (never trusted for authorization)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const queryRole = params.get('role');
-    if (queryRole && Object.values(ROLES).includes(queryRole)) {
+    const queryRole = normalizeRole(params.get('role'));
+    if (queryRole) {
       setSelectedRole(queryRole);
     }
   }, [location.search]);
 
   // Redirect already-authenticated users to their assigned dashboard
   useEffect(() => {
-    if (!loading && isAuthenticated && userRole && !needsRoleSelection) {
-      navigate(getDashboardPath(userRole), { replace: true });
+    const normalizedRole = normalizeRole(userRole);
+    const targetPath = getDashboardPath(normalizedRole);
+    if (!loading && isAuthenticated && normalizedRole && !needsRoleSelection && targetPath !== '/') {
+      navigate(targetPath, { replace: true });
     }
   }, [loading, isAuthenticated, userRole, needsRoleSelection, navigate]);
 
@@ -134,18 +130,22 @@ export default function LoginPage() {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (error) setError('');
+    if (authError) clearAuthError();
     if (resetMessage) setResetMessage('');
   };
 
   const handleModeSwitch = (mode) => {
     setAuthMode(mode);
     setError('');
+    if (authError) clearAuthError();
     setResetMessage('');
   };
 
   const handleRoleTabClick = (role) => {
-    setSelectedRole(role);
+    const canonical = normalizeRole(role) || ROLES.STUDENT;
+    setSelectedRole(canonical);
     setError('');
+    if (authError) clearAuthError();
     setResetMessage('');
   };
 
@@ -237,16 +237,19 @@ export default function LoginPage() {
           password: formData.password,
           expectedRole: selectedRole,
         });
-        if (result?.role) {
-          navigate(getDashboardPath(result.role), { replace: true });
+        const resolvedRole = normalizeRole(result?.role);
+        if (resolvedRole) {
+          setSelectedRole(resolvedRole);
+          navigate(getDashboardPath(resolvedRole), { replace: true });
         }
       } else {
         const result = await registerWithEmail({
           role: selectedRole,
           formData,
         });
-        if (result?.role) {
-          navigate(getDashboardPath(result.role), { replace: true });
+        const resolvedRole = normalizeRole(result?.role);
+        if (resolvedRole) {
+          navigate(getDashboardPath(resolvedRole), { replace: true });
         }
       }
     } catch (err) {
@@ -307,7 +310,7 @@ export default function LoginPage() {
         <div style={{ position: 'absolute', top: '24px', right: '24px', zIndex: 50 }}>
           <ThemeToggle showLabel={true} />
         </div>
-        <TiltCard maxTilt={8} scale={1.01} glare={true} style={{ maxWidth: '540px', width: '100%', zIndex: 1 }}>
+        <div style={{ maxWidth: '540px', width: '100%', position: 'relative', zIndex: 2 }}>
           <div className="card" style={{ textAlign: 'center', padding: '36px 30px', border: '1px solid var(--border-glow)', boxShadow: 'var(--shadow-lg)' }}>
             <div style={{
               width: '56px',
@@ -388,7 +391,7 @@ export default function LoginPage() {
                 <div style={{ padding: '10px 12px', backgroundColor: 'var(--bg-glass)', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '14px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
                   <Lock size={15} style={{ color: 'var(--success)', flexShrink: 0, marginTop: '2px' }} />
                   <span>
-                    Verifying institutional authorization for <strong>{currentUser?.email}</strong>. Only pre-approved admin emails in <code>authorizedAdmins</code> are permitted.
+                    Verifying institutional authorization for <strong>{currentUser?.email}</strong>. Create <code>authorizedAdmins/{(currentUser?.email || 'your-email').toLowerCase()}</code> with boolean <code>active: true</code> and ensure <code>firestore.rules</code> is published.
                   </span>
                 </div>
 
@@ -466,12 +469,13 @@ export default function LoginPage() {
               <LogOut size={14} /> Sign Out & Use Another Account
             </button>
           </div>
-        </TiltCard>
+        </div>
       </div>
     );
   }
 
   const activeRoleMeta = ROLE_OPTIONS.find(r => r.id === selectedRole) || ROLE_OPTIONS[0];
+  const displayError = error || authError;
 
   return (
     <div style={{
@@ -566,8 +570,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Right Side: Cyber-Glass Authentication Cockpit */}
-        <TiltCard maxTilt={4} scale={1.005} glare={true}>
+        {/* Right Side: Cyber-Glass Authentication Cockpit (static surface so clicks & touch never drift) */}
+        <div style={{ width: '100%', position: 'relative', zIndex: 2 }}>
           <div className="card" style={{
             padding: 'clamp(20px, 3vw, 32px) clamp(16px, 3vw, 28px)',
             border: '1px solid var(--border-glow)',
@@ -601,7 +605,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {error && (
+            {displayError && (
               <div role="alert" style={{
                 padding: '11px 13px',
                 backgroundColor: 'var(--danger-light)',
@@ -615,7 +619,7 @@ export default function LoginPage() {
                 gap: '8px'
               }}>
                 <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>{error}</span>
+                <span>{displayError}</span>
               </div>
             )}
 
@@ -697,15 +701,26 @@ export default function LoginPage() {
             </div>
 
             {/* 3 Role Options */}
-            <div style={{ marginBottom: '16px' }}>
-              <label className="form-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                Select Role
-              </label>
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
-                gap: '8px'
-              }}>
+            <div style={{ marginBottom: '16px', position: 'relative', zIndex: 2 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                <label className="form-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 0 }}>
+                  Select Role
+                </label>
+                {authMode === 'login' && (
+                  <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>
+                    Auto-routes to your registered role
+                  </span>
+                )}
+              </div>
+              <div
+                role="group"
+                aria-label="Select Role"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))',
+                  gap: '8px'
+                }}
+              >
                 {ROLE_OPTIONS.map((roleOpt) => {
                   const Icon = roleOpt.icon;
                   const isActive = selectedRole === roleOpt.id;
@@ -713,6 +728,9 @@ export default function LoginPage() {
                     <button
                       key={roleOpt.id}
                       type="button"
+                      data-role={roleOpt.id}
+                      aria-pressed={isActive}
+                      aria-label={`Select ${roleOpt.label} role`}
                       onClick={() => handleRoleTabClick(roleOpt.id)}
                       style={{
                         display: 'flex',
@@ -723,17 +741,23 @@ export default function LoginPage() {
                         padding: '10px 8px',
                         borderRadius: '10px',
                         cursor: 'pointer',
+                        pointerEvents: 'auto',
+                        position: 'relative',
+                        zIndex: 2,
+                        touchAction: 'manipulation',
+                        userSelect: 'none',
+                        WebkitTapHighlightColor: 'transparent',
                         backgroundColor: isActive ? roleOpt.bg : 'var(--bg-glass)',
                         border: isActive ? `1.5px solid ${roleOpt.color}` : '1px solid var(--border-color)',
                         color: isActive ? 'var(--text-main)' : 'var(--text-muted)',
                         fontWeight: isActive ? 700 : 500,
                         fontSize: '0.78rem',
-                        transition: 'all 0.2s ease',
+                        transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease',
                         boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
                       }}
                     >
-                      <Icon size={17} style={{ color: roleOpt.color }} />
-                      <span>{roleOpt.label}</span>
+                      <Icon size={17} style={{ color: roleOpt.color, pointerEvents: 'none' }} />
+                      <span style={{ pointerEvents: 'none' }}>{roleOpt.label}</span>
                     </button>
                   );
                 })}
@@ -1009,7 +1033,7 @@ export default function LoginPage() {
                       }}>
                         <Lock size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
                         <span>
-                          <strong>Authorized Admin Registration:</strong> Your official email must be pre-approved in the Firestore <code>authorizedAdmins</code> allowlist.
+                          <strong>Authorized Admin Registration:</strong> Pre-approve your email in Firestore at <code>authorizedAdmins/&lt;lowercase-email&gt;</code> with boolean field <code>active: true</code> (and publish <code>firestore.rules</code>). Already registered? Switch to <strong>Sign In</strong> above.
                         </span>
                       </div>
 
@@ -1122,7 +1146,7 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
-        </TiltCard>
+        </div>
       </div>
     </div>
   );

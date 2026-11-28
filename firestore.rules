@@ -36,6 +36,7 @@ service cloud.firestore {
         && get(adminDocPath).data.active == true
         && (
           !('authorizationCode' in get(adminDocPath).data)
+          || get(adminDocPath).data.authorizationCode == null
           || get(adminDocPath).data.authorizationCode == ''
           || (
             'adminAuthCode' in request.resource.data
@@ -116,7 +117,7 @@ service cloud.firestore {
         && request.resource.data.studentId == resource.data.studentId
         && request.resource.data.opportunityId == resource.data.opportunityId
         && request.resource.data.recruiterId == resource.data.recruiterId
-        && request.resource.data.status in ['applied', 'shortlisted', 'interview', 'selected', 'rejected'];
+        && request.resource.data.status in ['applied', 'under_review', 'shortlisted', 'interview', 'selected', 'rejected'];
       allow delete: if false;
     }
 
@@ -163,6 +164,124 @@ service cloud.firestore {
         && request.resource.data.studentId == resource.data.studentId
         && request.resource.data.verificationStatus in ['pending', 'verified', 'needs_revision'];
       allow delete: if isRole('student') && resource.data.studentId == request.auth.uid;
+    }
+
+    // 10. Student Learning Program Enrollments (Phase 3)
+    match /learningEnrollments/{enrollmentId} {
+      allow get: if isAuthenticated() && (
+        (resource == null && enrollmentId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && (
+          resource.data.studentId == request.auth.uid ||
+          isRole('institution_admin')
+        ))
+      );
+      allow list: if isAuthenticated() && (
+        resource.data.studentId == request.auth.uid ||
+        isRole('institution_admin')
+      );
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.programId is string
+        && enrollmentId == (request.auth.uid + '_' + request.resource.data.programId)
+        && request.resource.data.status in ['enrolled', 'in_progress', 'completed']
+        && request.resource.data.progressPercent is number
+        && request.resource.data.progressPercent >= 0
+        && request.resource.data.progressPercent <= 100;
+      allow update: if isRole('student')
+        && resource.data.studentId == request.auth.uid
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.programId == resource.data.programId
+        && request.resource.data.status in ['enrolled', 'in_progress', 'completed']
+        && request.resource.data.progressPercent is number
+        && request.resource.data.progressPercent >= 0
+        && request.resource.data.progressPercent <= 100;
+      allow delete: if isRole('student') && resource.data.studentId == request.auth.uid;
+    }
+
+    // 11. Internship / Apprenticeship / Live Project Progress Logs (Phase 4)
+    match /internshipLogs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.studentId == request.auth.uid ||
+        resource.data.recruiterId == request.auth.uid ||
+        isRole('institution_admin')
+      );
+      allow create: if isRole('student')
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.applicationId is string
+        && exists(/databases/$(database)/documents/applications/$(request.resource.data.applicationId))
+        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.studentId == request.auth.uid
+        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.status == 'selected'
+        && request.resource.data.recruiterId == get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.recruiterId
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.hoursLogged is number
+        && request.resource.data.hoursLogged >= 0
+        && request.resource.data.hoursLogged <= 168;
+      allow update: if (
+        isRole('student')
+        && resource.data.studentId == request.auth.uid
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.recruiterId == resource.data.recruiterId
+        && request.resource.data.applicationId == resource.data.applicationId
+        && request.resource.data.status == 'submitted'
+      ) || (
+        isRole('recruiter')
+        && resource.data.recruiterId == request.auth.uid
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.recruiterId == resource.data.recruiterId
+        && request.resource.data.applicationId == resource.data.applicationId
+        && request.resource.data.status in ['submitted', 'approved', 'revision_requested']
+      );
+      allow delete: if isRole('student')
+        && resource.data.studentId == request.auth.uid
+        && resource.data.status != 'approved';
+    }
+
+    // 12. Academia–Industry Collaborations, MoUs & Curriculum Interventions (Phase 5)
+    match /collaborations/{collabId} {
+      allow read: if isAuthenticated();
+      allow create: if (
+        isRole('institution_admin')
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status in ['proposed', 'active', 'scheduled', 'completed']
+      ) || (
+        isRole('recruiter')
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.recruiterId == request.auth.uid
+        && request.resource.data.status == 'proposed'
+      );
+      allow update: if isRole('institution_admin')
+        || (
+          isRole('recruiter')
+          && resource.data.recruiterId == request.auth.uid
+          && request.resource.data.recruiterId == resource.data.recruiterId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.status in ['proposed', 'scheduled']
+        );
+      allow delete: if isRole('institution_admin')
+        || (
+          isRole('recruiter')
+          && resource.data.createdBy == request.auth.uid
+          && resource.data.status == 'proposed'
+        );
+    }
+
+    // 13. Cross-Role Notifications Inbox (Phase 6)
+    match /notifications/{notifId} {
+      allow read: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.title is string
+        && request.resource.data.message is string
+        && request.resource.data.type is string
+        && request.resource.data.read == false;
+      allow update: if isAuthenticated()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.recipientId == resource.data.recipientId
+        && request.resource.data.senderId == resource.data.senderId
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
     }
   }
 }
