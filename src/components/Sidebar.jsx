@@ -257,7 +257,7 @@ export default function Sidebar() {
           animation: 'beaconPulse 2s infinite'
         }}></div>
         <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>SIH26044 SECURE NODE</div>
+          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>SkillBridge-Ai Secure Node</div>
           <div style={{ fontSize: '0.68rem' }}>Live Cloud Engine • Match Telemetry Active</div>
         </div>
       </div>

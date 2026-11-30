@@ -578,22 +578,40 @@ export default function LoginPage() {
           justifyContent: 'center',
           textAlign: 'left'
         }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '4px 14px',
-            borderRadius: '9999px',
-            backgroundColor: 'var(--primary-light)',
-            border: '1px solid var(--border-color)',
-            color: 'var(--primary)',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-            marginBottom: '16px',
-            width: 'fit-content',
-            maxWidth: '100%'
-          }}>
-            <Sparkles size={14} /> SIH26044 Secure Portal
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+            <div style={{
+              width: '96px',
+              height: '48px',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              background: '#000000',
+              border: '1px solid var(--border-glow)',
+              boxShadow: '0 0 18px var(--primary-glow)',
+              padding: '3px 5px',
+              flexShrink: 0,
+            }}>
+              <img
+                src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png"
+                alt="SkillBridge-Ai"
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              />
+            </div>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '4px 14px',
+              borderRadius: '9999px',
+              backgroundColor: 'var(--primary-light)',
+              border: '1px solid var(--border-color)',
+              color: 'var(--primary)',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              width: 'fit-content',
+              maxWidth: '100%'
+            }}>
+              <Sparkles size={14} /> SkillBridge-Ai Secure Portal
+            </div>
           </div>
 
           <h1 style={{

@@ -206,7 +206,7 @@ export default function ResetPasswordPage() {
                 ? 'Your account password has been changed and this reset link has been invalidated.'
                 : verifiedEmail && !tokenError
                 ? `Updating credentials for ${verifiedEmail}`
-                : 'Recover access to your Skill Connect portal account'}
+                : 'Recover access to your SkillBridge-Ai portal account'}
             </p>
           </div>
 

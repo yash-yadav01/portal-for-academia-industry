@@ -10,7 +10,6 @@ import {
   BookOpen,
   CheckCircle,
   ArrowRight,
-  Sparkles,
   Zap,
   Target,
   Layers,
@@ -82,19 +81,20 @@ export default function LandingPage() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{
-            width: '40px',
-            height: '40px',
-            borderRadius: '12px',
+            width: '84px',
+            height: '42px',
+            borderRadius: '10px',
             overflow: 'hidden',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             boxShadow: '0 0 20px var(--primary-glow)',
             border: '1px solid var(--border-glow)',
-            background: 'var(--bg-card)',
+            background: '#000000',
+            padding: '2px 4px',
             flexShrink: 0
           }}>
-            <img src="/favicon.png" alt="Skill Connect" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
           <div>
             <div style={{
@@ -107,19 +107,7 @@ export default function LandingPage() {
               alignItems: 'center',
               gap: '6px'
             }}>
-              Skill Connect
-              <span style={{
-                fontSize: '0.65rem',
-                padding: '2px 7px',
-                borderRadius: '9999px',
-                background: 'var(--primary-light)',
-                color: 'var(--primary)',
-                border: '1px solid var(--border-color)',
-                fontWeight: 700,
-                letterSpacing: '0.04em'
-              }}>
-                SIH26044
-              </span>
+              SkillBridge-Ai
             </div>
             <p className="landing-subtitle" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0, letterSpacing: '0.01em' }}>
               Academia–Industry Collaboration & AI Skill Mapping
@@ -184,8 +172,10 @@ export default function LandingPage() {
       <div className={`mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="mobile-nav-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img src="/favicon.png" alt="Skill Connect" style={{ width: '28px', height: '28px' }} />
-            <span style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>Skill Connect</span>
+            <div style={{ width: '64px', height: '32px', borderRadius: '8px', overflow: 'hidden', background: '#000000', border: '1px solid var(--border-glow)', padding: '2px', flexShrink: 0 }}>
+              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            </div>
+            <span style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>SkillBridge-Ai</span>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
@@ -272,7 +262,7 @@ export default function LandingPage() {
         <div className="mobile-nav-footer">
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--primary)' }} />
-            Problem Statement #SIH26044
+            SkillBridge-Ai Collaboration Hub
           </div>
         </div>
       </div>
@@ -286,26 +276,6 @@ export default function LandingPage() {
           textAlign: 'center',
           position: 'relative'
         }}>
-          {/* SIH Problem Statement Glowing Badge */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '6px 16px',
-            borderRadius: '9999px',
-            backgroundColor: 'var(--primary-light)',
-            border: '1px solid var(--border-color)',
-            color: 'var(--primary)',
-            fontSize: 'clamp(0.75rem, 2vw, 0.85rem)',
-            fontWeight: 700,
-            marginBottom: '20px',
-            boxShadow: '0 0 25px var(--primary-glow)',
-            letterSpacing: '0.02em',
-            maxWidth: '92%',
-          }}>
-            <Sparkles size={16} style={{ flexShrink: 0 }} />
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Smart India Hackathon #SIH26044</span>
-          </div>
 
           <h1 style={{
             fontSize: 'clamp(1.9rem, 4.5vw, 3.8rem)',
@@ -727,7 +697,7 @@ export default function LandingPage() {
                 ARCHITECTURE & CAPABILITIES
               </div>
               <h2 style={{ fontSize: '2.2rem', marginBottom: '14px', color: 'var(--text-main)' }}>
-                Four Pillars of the SIH26044 Platform
+                Four Pillars of the SkillBridge-Ai Platform
               </h2>
               <p style={{ color: 'var(--text-muted)', maxWidth: '640px', margin: '0 auto', fontSize: '0.95rem' }}>
                 Built to eliminate the misalignment between academic curricula, faculty research, and evolving industrial requirements.
@@ -895,10 +865,12 @@ export default function LandingPage() {
         zIndex: 10
       }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-          <div>Smart India Hackathon • Problem Statement #SIH26044 Prototype</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+            Design and Developed by <span style={{ color: 'var(--primary)', fontWeight: 700 }}>Yash &amp; Yash Dewasi</span>
+          </div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--primary)', boxShadow: '0 0 6px var(--primary)' }}></span>
-            Theme Engine: Golden & Black (Dark) • Orange & White (Light)
+            Copyright &copy; 2026 SkillBridge-Ai &bull; All Rights Reserved
           </div>
         </div>
       </footer>

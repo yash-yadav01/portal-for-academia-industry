@@ -149,8 +149,8 @@ export default function Navbar() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none' }}>
             <div style={{
-              width: '38px',
-              height: '38px',
+              width: '80px',
+              height: '40px',
               borderRadius: '10px',
               overflow: 'hidden',
               display: 'flex',
@@ -158,10 +158,11 @@ export default function Navbar() {
               justifyContent: 'center',
               boxShadow: '0 0 16px var(--primary-glow)',
               border: '1px solid var(--border-glow)',
-              background: 'var(--bg-card)',
+              background: '#000000',
+              padding: '2px 4px',
               flexShrink: 0
             }}>
-              <img src="/favicon.png" alt="Skill Connect" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
             <div>
               <div style={{
@@ -174,7 +175,7 @@ export default function Navbar() {
                 alignItems: 'center',
                 gap: '6px'
               }}>
-                Skill Connect <span style={{ fontSize: '0.66rem', padding: '1px 5px', borderRadius: '4px', background: 'var(--primary-light)', color: 'var(--primary)', border: '1px solid var(--border-color)' }}>SIH26044</span>
+                SkillBridge-Ai
               </div>
               <div className="navbar-subtitle" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', letterSpacing: '0.01em' }}>
                 Academia–Industry Collaboration Platform
@@ -377,7 +378,7 @@ export default function Navbar() {
         <div className="mobile-nav-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
-              width: '32px',
+              width: '64px',
               height: '32px',
               borderRadius: '8px',
               overflow: 'hidden',
@@ -386,13 +387,14 @@ export default function Navbar() {
               justifyContent: 'center',
               boxShadow: '0 0 12px var(--primary-glow)',
               border: '1px solid var(--border-glow)',
-              background: 'var(--bg-card)'
+              background: '#000000',
+              padding: '2px'
             }}>
-              <img src="/favicon.png" alt="Skill Connect" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
             <div>
               <div style={{ fontSize: '0.95rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>
-                Skill Connect
+                SkillBridge-Ai
               </div>
               <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Navigation Hub</div>
             </div>
@@ -638,7 +640,7 @@ export default function Navbar() {
               boxShadow: '0 0 8px var(--primary)',
               animation: 'beaconPulse 2s infinite'
             }} />
-            <span>SIH26044 SECURE NODE • Cloud Active</span>
+            <span>SkillBridge-Ai Secure Node • Cloud Active</span>
           </div>
         </div>
       </div>

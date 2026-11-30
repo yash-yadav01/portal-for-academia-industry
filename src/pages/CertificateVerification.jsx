@@ -137,7 +137,7 @@ export default function CertificateVerification() {
             Credential &amp; Completion Certificate Verification
           </h2>
           <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Verify official SIH26044 internship credentials (<span style={{ fontFamily: 'monospace' }}>CERT-SIH-...</span>), faculty FDP credentials (<span style={{ fontFamily: 'monospace' }}>CERT-FDP-...</span>), or institution-verified external certification IDs.
+            Verify official SkillBridge-Ai internship credentials (<span style={{ fontFamily: 'monospace' }}>CERT-SIH-...</span>), faculty FDP credentials (<span style={{ fontFamily: 'monospace' }}>CERT-FDP-...</span>), or institution-verified external certification IDs.
           </p>
         </div>
         <Link to={getDashboardPath(userRole)} className="btn btn-secondary btn-sm">
