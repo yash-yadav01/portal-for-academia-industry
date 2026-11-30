@@ -48,6 +48,13 @@ export function getReadableAuthError(error) {
       return 'This password reset link is invalid or has already been used. Please request a new password reset link.';
     case 'auth/user-token-expired':
       return 'Your authentication session has expired. Please sign in again.';
+    case 'auth/unauthorized-domain': {
+      const activeProjectId = app?.options?.projectId;
+      const originHost = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'this domain';
+      return activeProjectId
+        ? `Domain "${originHost}" is not authorized for OAuth sign-in on Firebase project "${activeProjectId}". Add "${originHost}" under Firebase Console → Authentication → Settings → Authorized domains.`
+        : `Domain "${originHost}" is not authorized for Firebase OAuth sign-in. Add it under Authentication → Settings → Authorized domains.`;
+    }
     case 'auth/unauthorized-continue-uri':
     case 'auth/invalid-continue-uri':
     case 'auth/missing-continue-uri':
