@@ -333,6 +333,7 @@ export function buildPersonalizedCareerGuidance({
   assessmentAttempts = [],
   opportunities = [],
   enrollments = [],
+  externalPrograms = [],
 } = {}) {
   const studentSkills = Array.isArray(studentProfile?.skills) ? studentProfile.skills : [];
   const ownedSkillMap = new Map();
@@ -518,11 +519,38 @@ export function buildPersonalizedCareerGuidance({
 
   const priorityGapNormMap = new Map(prioritySkillGaps.map((g, idx) => [g.normalizedSkill, { ...g, rank: idx }]));
 
+  const normalizedExternalPrograms = (externalPrograms || [])
+    .filter((p) => p && p.id && p.title)
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      provider: p.companyName || p.provider || 'Industry Partner',
+      category: p.category || 'Training Course',
+      duration: p.duration || '4 Weeks',
+      level: p.level || 'Industry Track',
+      format: p.mode || p.format || 'Remote Live',
+      skillsCovered: Array.isArray(p.skillsCovered) ? p.skillsCovered : [],
+      targetRoles: Array.isArray(p.targetRoles) ? p.targetRoles : [],
+      summary: p.description || p.summary || '',
+      milestones: Array.isArray(p.milestones) && p.milestones.length > 0
+        ? p.milestones
+        : ['Cohort Onboarding', 'Hands-On Industry Labs', 'Capstone Project', 'Partner Sign-Off'],
+      externalUrl: p.externalUrl || '',
+      certificateIncluded: Boolean(p.certificateIncluded ?? true),
+      isIndustryPublished: true,
+    }));
+
+  const combinedById = new Map();
+  [...normalizedExternalPrograms, ...LEARNING_PROGRAMS_CATALOG].forEach((prog) => {
+    if (!prog?.id || combinedById.has(prog.id)) return;
+    combinedById.set(prog.id, prog);
+  });
+
   // Recommend Learning Programs
-  const recommendedPrograms = LEARNING_PROGRAMS_CATALOG.map((prog) => {
+  const recommendedPrograms = Array.from(combinedById.values()).map((prog) => {
     const enrollment = enrollmentByProgramId.get(prog.id) || null;
     const gapSkillsMatched = [];
-    let relevanceScore = 0;
+    let relevanceScore = prog.isIndustryPublished ? 6 : 0;
 
     (prog.skillsCovered || []).forEach((sk) => {
       const norm = normalizeSkill(sk);
@@ -535,17 +563,19 @@ export function buildPersonalizedCareerGuidance({
       }
     });
 
-    if (topTrack && prog.targetRoles.includes(topTrack.title)) {
+    if (topTrack && (prog.targetRoles || []).includes(topTrack.title)) {
       relevanceScore += 16;
     }
     if (enrollment?.status === 'completed') {
       relevanceScore -= 30;
     }
 
-    let recommendationReason = 'Strengthens industry-aligned technical breadth.';
+    let recommendationReason = prog.isIndustryPublished
+      ? 'Live industry partner program aligned with active hiring skills.'
+      : 'Strengthens industry-aligned technical breadth.';
     if (gapSkillsMatched.length > 0) {
       recommendationReason = `Directly closes ${gapSkillsMatched.length} priority skill gap${gapSkillsMatched.length > 1 ? 's' : ''}: ${gapSkillsMatched.join(', ')}.`;
-    } else if (topTrack && prog.targetRoles.includes(topTrack.title)) {
+    } else if (topTrack && (prog.targetRoles || []).includes(topTrack.title)) {
       recommendationReason = `Aligned with your top career track (${topTrack.title}).`;
     }
 

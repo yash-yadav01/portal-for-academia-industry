@@ -11,10 +11,10 @@ import {
   updateLearningEnrollmentProgress,
   unenrollLearningProgram,
   getCollaborations,
+  getIndustryPrograms,
 } from '../../services/firestoreService';
 import {
   LEARNING_CATEGORIES,
-  LEARNING_PROGRAMS_CATALOG,
   buildPersonalizedCareerGuidance,
   mergeCompletedProgramSkills,
 } from '../../utils/careerGuidanceEngine';
@@ -51,6 +51,7 @@ export default function StudentLearning() {
   const [opportunities, setOpportunities] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [collaborations, setCollaborations] = useState([]);
+  const [industryPrograms, setIndustryPrograms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -72,12 +73,13 @@ export default function StudentLearning() {
       if (!currentUser) return;
       setError('');
       try {
-        const [profileData, attemptList, oppList, enrollmentList, collabList] = await Promise.all([
+        const [profileData, attemptList, oppList, enrollmentList, collabList, indProgramList] = await Promise.all([
           getStudentProfile(currentUser.uid),
           getStudentAssessmentAttempts(currentUser.uid),
           getOpportunities(),
           getStudentLearningEnrollments(currentUser.uid),
           getCollaborations(),
+          getIndustryPrograms({ audience: 'student' }),
         ]);
         setStudentProfile(profileData || null);
         setAttempts(attemptList || []);
@@ -86,6 +88,7 @@ export default function StudentLearning() {
         setCollaborations(
           (collabList || []).filter((c) => c.status === 'active' || c.status === 'scheduled')
         );
+        setIndustryPrograms(indProgramList || []);
       } catch (err) {
         console.error('Error loading learning & career guidance:', err);
         setError('Unable to load career guidance and learning programs right now. Please refresh.');
@@ -102,16 +105,22 @@ export default function StudentLearning() {
       assessmentAttempts: attempts,
       opportunities,
       enrollments,
+      externalPrograms: industryPrograms,
     });
-  }, [studentProfile, attempts, opportunities, enrollments]);
+  }, [studentProfile, attempts, opportunities, enrollments, industryPrograms]);
+
+  const availableCategories = useMemo(() => {
+    const extra = guidance.recommendedPrograms.map((p) => p.category).filter(Boolean);
+    return Array.from(new Set([...LEARNING_CATEGORIES, ...extra]));
+  }, [guidance.recommendedPrograms]);
 
   const catalogSkills = useMemo(() => {
     const set = new Set();
-    LEARNING_PROGRAMS_CATALOG.forEach((p) => {
+    guidance.recommendedPrograms.forEach((p) => {
       (p.skillsCovered || []).forEach((s) => set.add(s));
     });
     return Array.from(set).sort();
-  }, []);
+  }, [guidance.recommendedPrograms]);
 
   const filteredCatalog = useMemo(() => {
     return guidance.recommendedPrograms.filter((prog) => {
@@ -224,7 +233,7 @@ export default function StudentLearning() {
     return <LoadingSpinner text="Analyzing skill gaps, career tracks, and industry learning programs..." />;
   }
 
-  const catalogMap = new Map(LEARNING_PROGRAMS_CATALOG.map((p) => [p.id, p]));
+  const catalogMap = new Map(guidance.recommendedPrograms.map((p) => [p.id, p]));
   const { summary, prioritySkillGaps, careerTrackMatches, actionChecklist } = guidance;
 
   return (
@@ -327,7 +336,7 @@ export default function StudentLearning() {
           className={`btn btn-sm ${activeTab === 'catalog' ? 'btn-primary' : 'btn-secondary'}`}
           onClick={() => setActiveTab('catalog')}
         >
-          <BookOpen size={15} /> Industry Learning Programs ({LEARNING_PROGRAMS_CATALOG.length})
+          <BookOpen size={15} /> Industry Learning Programs ({guidance.recommendedPrograms.length})
         </button>
         <button
           type="button"
@@ -652,7 +661,7 @@ export default function StudentLearning() {
               </div>
 
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {LEARNING_CATEGORIES.map((cat) => (
+                {availableCategories.map((cat) => (
                   <button
                     key={cat}
                     type="button"
@@ -757,6 +766,7 @@ export default function StudentLearning() {
                       </h3>
                       <div style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 600 }}>
                         {program.provider} · {program.format}
+                        {program.isIndustryPublished ? ' · Industry Partner Track' : ''}
                       </div>
                     </div>
 

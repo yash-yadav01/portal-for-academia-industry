@@ -111,6 +111,9 @@ export default function InstitutionDashboard() {
               <Link to="/institution/skill-analysis" className="btn btn-primary" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', borderRadius: '10px' }}>
                 <BarChart3 size={16} /> Skill Gap Analytics
               </Link>
+              <Link to="/institution/analytics" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <TrendingUp size={16} /> Ecosystem Brief
+              </Link>
               <Link to="/institution/collaborations" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
                 <Handshake size={16} /> Collaborations ({collaborations.length})
               </Link>

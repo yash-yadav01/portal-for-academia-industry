@@ -26,6 +26,8 @@ import {
   Cpu,
   AlertCircle,
   Handshake,
+  BookOpen,
+  BarChart3,
 } from 'lucide-react';
 
 export default function RecruiterDashboard() {
@@ -139,6 +141,12 @@ export default function RecruiterDashboard() {
               </Link>
               <Link to="/recruiter/applicants?view=lifecycle" className="btn btn-outline" style={{ borderRadius: '10px' }}>
                 <UserCheck size={16} /> Active Engagements ({applications.filter(a => a.status === 'selected').length})
+              </Link>
+              <Link to="/recruiter/programs" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <BookOpen size={16} /> Programs &amp; Assessments
+              </Link>
+              <Link to="/recruiter/analytics" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
+                <BarChart3 size={16} /> Hiring Analytics
               </Link>
               <Link to="/recruiter/collaborations" className="btn btn-secondary" style={{ borderRadius: '10px' }}>
                 <Handshake size={16} /> Campus Collaborations

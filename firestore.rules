@@ -70,7 +70,7 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && (
-          request.resource.data.role in ['student', 'recruiter']
+          request.resource.data.role in ['student', 'recruiter', 'academician']
           || (request.resource.data.role == 'institution_admin' && isAuthorizedInstitutionAdmin())
         );
       allow update: if isOwner(userId)
@@ -292,6 +292,106 @@ service cloud.firestore {
         && request.resource.data.type == resource.data.type
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAuthenticated() && resource.data.recipientId == request.auth.uid;
+    }
+
+    // 14. Academicians / Faculty Profiles (Phase 8)
+    match /academicians/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId)
+        && isRole('academician')
+        && request.resource.data.uid == userId
+        && request.resource.data.get('verificationStatus', 'pending') == 'pending'
+        && request.resource.data.get('verifiedBy', '') == ''
+        && request.resource.data.get('verifiedByName', '') == ''
+        && request.resource.data.get('verifiedAt', '') == '';
+      allow update: if (
+        isOwner(userId)
+        && isRole('academician')
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.get('verificationStatus', 'pending') == resource.data.get('verificationStatus', 'pending')
+        && request.resource.data.get('verifiedBy', '') == resource.data.get('verifiedBy', '')
+        && request.resource.data.get('verifiedByName', '') == resource.data.get('verifiedByName', '')
+        && request.resource.data.get('verifiedAt', '') == resource.data.get('verifiedAt', '')
+        && request.resource.data.get('remarks', '') == resource.data.get('remarks', '')
+      ) || (
+        isRole('institution_admin')
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'needs_review']
+        && request.resource.data.verifiedBy == request.auth.uid
+      );
+      allow delete: if false;
+    }
+
+    // 15. Industry-Published Learning Programs & Faculty Tracks (Phases 8 & 9)
+    match /industryPrograms/{programId} {
+      allow read: if isAuthenticated();
+      allow create: if isRole('recruiter')
+        && request.resource.data.recruiterId == request.auth.uid
+        && request.resource.data.audience in ['student', 'academician']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0;
+      allow update, delete: if isRole('recruiter') && resource.data.recruiterId == request.auth.uid;
+    }
+
+    // 16. Academician / Faculty Program Applications & CERT-FDP Credentials (Phase 8)
+    match /facultyApplications/{appId} {
+      allow get: if isAuthenticated() && (
+        (resource == null && appId.matches('^' + request.auth.uid + '_.*')) ||
+        (resource != null && (
+          resource.data.academicianId == request.auth.uid ||
+          resource.data.recruiterId == request.auth.uid ||
+          isRole('institution_admin')
+        ))
+      );
+      allow list: if isAuthenticated() && (
+        resource.data.academicianId == request.auth.uid ||
+        resource.data.recruiterId == request.auth.uid ||
+        isRole('institution_admin')
+      );
+      allow create: if isRole('academician')
+        && request.resource.data.academicianId == request.auth.uid
+        && request.resource.data.programId is string
+        && appId == (request.auth.uid + '_' + request.resource.data.programId)
+        && request.resource.data.status == 'applied'
+        && exists(/databases/$(database)/documents/industryPrograms/$(request.resource.data.programId))
+        && request.resource.data.recruiterId == get(/databases/$(database)/documents/industryPrograms/$(request.resource.data.programId)).data.recruiterId;
+      allow update: if isRole('recruiter')
+        && resource.data.recruiterId == request.auth.uid
+        && request.resource.data.academicianId == resource.data.academicianId
+        && request.resource.data.programId == resource.data.programId
+        && request.resource.data.recruiterId == resource.data.recruiterId
+        && request.resource.data.status in ['applied', 'shortlisted', 'accepted', 'completed', 'declined'];
+      allow delete: if false;
+    }
+
+    // 17. Custom Industry-Authored Skill Assessments (Phase 9)
+    match /industryAssessments/{assessmentId} {
+      allow read: if isAuthenticated();
+      allow create: if isRole('recruiter')
+        && request.resource.data.recruiterId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0;
+      allow update, delete: if isRole('recruiter') && resource.data.recruiterId == request.auth.uid;
+    }
+
+    // 18. Institutional CSV Roster Records (Phase 10)
+    match /institutionalRecords/{recordId} {
+      allow get: if isRole('institution_admin') || (
+        isAuthenticated()
+        && resource != null
+        && request.auth.token.email != null
+        && resource.data.email == request.auth.token.email.lower()
+      );
+      allow list: if isRole('institution_admin') || (
+        isAuthenticated()
+        && request.auth.token.email != null
+        && resource.data.email == request.auth.token.email.lower()
+      );
+      allow create, update: if isRole('institution_admin')
+        && request.resource.data.institutionId == request.auth.uid
+        && request.resource.data.email is string;
+      allow delete: if isRole('institution_admin')
+        && resource.data.institutionId == request.auth.uid;
     }
   }
 }

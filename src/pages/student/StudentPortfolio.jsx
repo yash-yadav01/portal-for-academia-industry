@@ -22,6 +22,7 @@ import {
 } from '../../services/storageService';
 import { isValidSafeUrl, sanitizeSafeUrl, sanitizeSafeMediaUrl } from '../../utils/urlValidation';
 import { isFirebaseConfigured, isStorageConfigured } from '../../services/firebase';
+import { EXTERNAL_CERT_PROVIDERS } from '../../constants';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
@@ -156,6 +157,9 @@ export default function StudentPortfolio() {
   const [docType, setDocType] = useState('resume');
   const [docTitle, setDocTitle] = useState('');
   const [docIssuer, setDocIssuer] = useState('');
+  const [providerName, setProviderName] = useState('');
+  const [externalCredentialId, setExternalCredentialId] = useState('');
+  const [verificationUrl, setVerificationUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -295,6 +299,13 @@ export default function StudentPortfolio() {
       return;
     }
 
+    if (verificationUrl.trim() && !isValidSafeUrl(verificationUrl.trim())) {
+      const msg = 'External verification URL must start with http:// or https://.';
+      setUploadError(msg);
+      setError(msg);
+      return;
+    }
+
     try {
       validatePortfolioFile(selectedFile);
     } catch (validationErr) {
@@ -328,6 +339,9 @@ export default function StudentPortfolio() {
           type: docType,
           title: docTitle.trim(),
           issuer: docIssuer.trim(),
+          providerName: providerName.trim(),
+          externalCredentialId: externalCredentialId.trim(),
+          verificationUrl: verificationUrl.trim(),
           ...uploaded,
         });
 
@@ -346,6 +360,9 @@ export default function StudentPortfolio() {
       setDocuments((prev) => [savedDoc, ...prev]);
       setDocTitle('');
       setDocIssuer('');
+      setProviderName('');
+      setExternalCredentialId('');
+      setVerificationUrl('');
       setSelectedFile(null);
       setUploadError('');
       if (fileInputRef.current) {
@@ -930,6 +947,52 @@ export default function StudentPortfolio() {
               />
             </div>
 
+            <div className="grid-2" style={{ gap: '10px' }}>
+              <div className="form-group">
+                <label className="form-label">External Provider (Optional)</label>
+                <input
+                  type="text"
+                  list="ext-cert-providers"
+                  className="form-input"
+                  placeholder="e.g. NPTEL, Coursera, Credly"
+                  value={providerName}
+                  onChange={(e) => setProviderName(e.target.value)}
+                  disabled={uploading}
+                />
+                <datalist id="ext-cert-providers">
+                  {EXTERNAL_CERT_PROVIDERS.map((prov) => (
+                    <option key={prov} value={prov} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="form-group">
+                <label className="form-label">External Credential ID (Optional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. NPTEL26CS104"
+                  value={externalCredentialId}
+                  onChange={(e) => setExternalCredentialId(e.target.value)}
+                  disabled={uploading}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Provider Verification URL (Optional)</label>
+              <input
+                type="url"
+                className="form-input"
+                placeholder="https://nptel.ac.in/noc/E_Certificate/..."
+                value={verificationUrl}
+                onChange={(e) => {
+                  setVerificationUrl(e.target.value);
+                  if (uploadError) setUploadError('');
+                }}
+                disabled={uploading}
+              />
+            </div>
+
             <div className="form-group">
               <label className="form-label">Select File (PDF / Image · Max 5 MB) *</label>
               <input
@@ -1000,9 +1063,24 @@ export default function StudentPortfolio() {
 
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '8px', fontVariantNumeric: 'tabular-nums' }}>
                     {docItem.issuer ? `${docItem.issuer} · ` : ''}
+                    {docItem.providerName ? `${docItem.providerName} · ` : ''}
+                    {docItem.externalCredentialId ? `ID: ${docItem.externalCredentialId} · ` : ''}
                     {docItem.fileName} ({formatFileSize(docItem.sizeBytes)}) ·{' '}
                     {docItem.uploadedAt ? new Date(docItem.uploadedAt).toLocaleDateString() : ''}
                   </div>
+
+                  {sanitizeSafeUrl(docItem.verificationUrl) && (
+                    <div style={{ marginBottom: '8px' }}>
+                      <a
+                        href={sanitizeSafeUrl(docItem.verificationUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontSize: '0.78rem', color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}
+                      >
+                        <ShieldCheck size={13} /> Verify External Credential <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  )}
 
                   {docItem.remarks && (
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '6px 10px', borderRadius: '6px', backgroundColor: 'var(--bg-subtle)', marginBottom: '8px' }}>
@@ -1063,9 +1141,17 @@ export default function StudentPortfolio() {
 
       {/* Section 2: Academic Records & Career Goals */}
       <div className="card" style={{ marginBottom: '28px' }}>
-        <h3 style={{ fontSize: '1.12rem', color: 'var(--text-main)', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <GraduationCap size={18} style={{ color: 'var(--purple)' }} /> Academic Records & Career Direction
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+          <h3 style={{ fontSize: '1.12rem', color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <GraduationCap size={18} style={{ color: 'var(--purple)' }} /> Academic Records & Career Direction
+          </h3>
+          {profile?.verifiedAcademicRecord && (
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <ShieldCheck size={15} />
+              Verified Institutional Record{profile.rollNumber ? ` · Roll No: ${profile.rollNumber}` : ''}
+            </span>
+          )}
+        </div>
 
         <form onSubmit={handleSaveAcademics}>
           <div className="grid-3" style={{ marginBottom: '12px' }}>

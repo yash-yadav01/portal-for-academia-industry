@@ -101,8 +101,13 @@ export function getReadableAuthError(error) {
 
 function assertFirebaseAuthReady() {
   if (!isFirebaseConfigured || !auth) {
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      ['localhost', '127.0.0.1'].includes(window.location?.hostname || '');
     const err = new Error(
-      'Firebase Authentication is not configured. Add your VITE_FIREBASE_* credentials to .env to enable real user registration and login.'
+      isLocalHost
+        ? 'Firebase Authentication is not configured. Add your VITE_FIREBASE_* credentials to .env to enable real user registration and login.'
+        : 'Firebase Authentication is not configured for this deployed site. Add your VITE_FIREBASE_* variables in your hosting provider (e.g., Vercel → Project Settings → Environment Variables) and trigger a fresh Redeploy.'
     );
     err.code = 'auth/firebase-not-configured';
     throw err;

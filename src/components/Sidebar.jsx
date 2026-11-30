@@ -23,6 +23,9 @@ import {
   Building2,
   Bell,
   ShieldCheck,
+  BookOpen,
+  Award,
+  LineChart,
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -96,6 +99,37 @@ export default function Sidebar() {
           </div>
         )}
 
+        {/* ACADEMICIAN NAVIGATION */}
+        {normalizedRole === ROLES.ACADEMICIAN && (
+          <div>
+            <div style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color: 'var(--warning)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.1em',
+              padding: '0 12px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}>
+              <Zap size={13} style={{ color: 'var(--warning)' }} /> Academician Hub
+            </div>
+            <NavLink to="/academician/dashboard" style={navItemStyle}>
+              <LayoutDashboard size={18} /> Dashboard Overview
+            </NavLink>
+            <NavLink to="/academician/profile" style={navItemStyle}>
+              <User size={18} /> Faculty Profile
+            </NavLink>
+            <NavLink to="/academician/programs" style={navItemStyle}>
+              <BookOpen size={18} /> Industry Programs &amp; FDPs
+            </NavLink>
+            <NavLink to="/academician/applications" style={navItemStyle}>
+              <FileCheck size={18} /> My Applications
+            </NavLink>
+          </div>
+        )}
+
         {/* RECRUITER NAVIGATION */}
         {normalizedRole === ROLES.RECRUITER && (
           <div>
@@ -127,6 +161,12 @@ export default function Sidebar() {
             <NavLink to="/recruiter/applicants" style={navItemStyle}>
               <Users size={18} /> Candidates &amp; Applicants
             </NavLink>
+            <NavLink to="/recruiter/programs" style={navItemStyle}>
+              <Award size={18} /> Programs &amp; Assessments
+            </NavLink>
+            <NavLink to="/recruiter/analytics" style={navItemStyle}>
+              <LineChart size={18} /> Hiring Analytics
+            </NavLink>
             <NavLink to="/recruiter/collaborations" style={navItemStyle}>
               <Handshake size={18} /> Campus Collaborations
             </NavLink>
@@ -156,13 +196,16 @@ export default function Sidebar() {
               <Building2 size={18} /> Institution Profile
             </NavLink>
             <NavLink to="/institution/students" style={navItemStyle}>
-              <Users size={18} /> Student Directory
+              <Users size={18} /> Student &amp; Faculty Directory
             </NavLink>
             <NavLink to="/institution/skill-analysis" style={navItemStyle}>
               <BarChart3 size={18} /> Skill Gap Analytics
             </NavLink>
             <NavLink to="/institution/placements" style={navItemStyle}>
               <TrendingUp size={18} /> Placement Tracking
+            </NavLink>
+            <NavLink to="/institution/analytics" style={navItemStyle}>
+              <LineChart size={18} /> Ecosystem Analytics
             </NavLink>
             <NavLink to="/institution/collaborations" style={navItemStyle}>
               <Handshake size={18} /> Collaborations &amp; MoUs

@@ -6,8 +6,10 @@ import {
   getStudentApplications,
   getRecruiterApplications,
   getAllApplications,
+  getFacultyApplicationsByAcademician,
 } from '../services/firestoreService';
 import { ROLES, normalizeRole, getDashboardPath } from '../constants';
+import { sanitizeSafeUrl } from '../utils/urlValidation';
 import {
   ShieldCheck,
   Search,
@@ -20,6 +22,7 @@ import {
   XCircle,
   Printer,
   CheckCircle2,
+  ExternalLink,
 } from 'lucide-react';
 
 export default function CertificateVerification() {
@@ -71,21 +74,33 @@ export default function CertificateVerification() {
     async function loadScopedCertificates() {
       if (!currentUser?.uid) return;
       try {
-        let apps = [];
-        if (normalizedRole === ROLES.STUDENT) {
-          apps = await getStudentApplications(currentUser.uid);
-        } else if (normalizedRole === ROLES.RECRUITER) {
-          apps = await getRecruiterApplications(currentUser.uid);
-        } else if (normalizedRole === ROLES.INSTITUTION_ADMIN) {
-          apps = await getAllApplications();
+        let issued = [];
+        if (normalizedRole === ROLES.ACADEMICIAN) {
+          const facApps = await getFacultyApplicationsByAcademician(currentUser.uid);
+          issued = (facApps || [])
+            .filter((a) => a?.status === 'completed' && a?.certificateId)
+            .map((a) => ({
+              certificateId: a.certificateId,
+              grade: 'FDP Completed',
+              hours: 30,
+            }));
+        } else {
+          let apps = [];
+          if (normalizedRole === ROLES.STUDENT) {
+            apps = await getStudentApplications(currentUser.uid);
+          } else if (normalizedRole === ROLES.RECRUITER) {
+            apps = await getRecruiterApplications(currentUser.uid);
+          } else if (normalizedRole === ROLES.INSTITUTION_ADMIN) {
+            apps = await getAllApplications();
+          }
+          issued = (apps || [])
+            .filter((a) => a?.completionRecord?.status === 'completed' && a.completionRecord?.certificateId)
+            .map((a) => ({
+              certificateId: a.completionRecord.certificateId,
+              grade: a.completionRecord.finalGrade || 'Completed',
+              hours: a.completionRecord.totalHours || 0,
+            }));
         }
-        const issued = (apps || [])
-          .filter((a) => a?.completionRecord?.status === 'completed' && a.completionRecord?.certificateId)
-          .map((a) => ({
-            certificateId: a.completionRecord.certificateId,
-            grade: a.completionRecord.finalGrade || 'Completed',
-            hours: a.completionRecord.totalHours || 0,
-          }));
         if (active) {
           setScopedCertificates(issued.slice(0, 6));
         }
@@ -122,7 +137,7 @@ export default function CertificateVerification() {
             Credential &amp; Completion Certificate Verification
           </h2>
           <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-            Verify official SIH26044 internship, apprenticeship, and live project completion credentials issued by host organizations.
+            Verify official SIH26044 internship credentials (<span style={{ fontFamily: 'monospace' }}>CERT-SIH-...</span>), faculty FDP credentials (<span style={{ fontFamily: 'monospace' }}>CERT-FDP-...</span>), or institution-verified external certification IDs.
           </p>
         </div>
         <Link to={getDashboardPath(userRole)} className="btn btn-secondary btn-sm">
@@ -135,13 +150,13 @@ export default function CertificateVerification() {
         <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ flex: '1 1 300px' }}>
             <label htmlFor="certificate-id-input" className="form-label" style={{ marginBottom: '6px' }}>
-              Certificate / Completion Reference ID
+              Certificate / External Credential ID
             </label>
             <input
               id="certificate-id-input"
               type="text"
               className="form-input"
-              placeholder="e.g. CERT-SIH-2026-000104"
+              placeholder="e.g. CERT-SIH-2026-000104, CERT-FDP-2026-..., or NPTEL ID"
               value={queryId}
               onChange={(e) => setQueryId(e.target.value)}
               style={{ fontFamily: 'monospace', letterSpacing: '0.03em' }}
@@ -310,9 +325,22 @@ export default function CertificateVerification() {
           {result.mentorRemarks && (
             <div style={{ padding: '14px', borderRadius: 'var(--border-radius)', backgroundColor: 'var(--success-light)', border: '1px solid var(--success-glow)' }}>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--success)', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Official Mentor Sign-Off Remarks
+                Official Mentor / Authority Sign-Off Remarks
               </div>
               <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.55 }}>{result.mentorRemarks}</p>
+            </div>
+          )}
+
+          {sanitizeSafeUrl(result.verificationUrl) && (
+            <div style={{ marginTop: '14px' }}>
+              <a
+                href={sanitizeSafeUrl(result.verificationUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+              >
+                Verify on External Provider Portal <ExternalLink size={14} />
+              </a>
             </div>
           )}
         </div>

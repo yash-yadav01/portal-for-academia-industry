@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { ROLES, DEPARTMENTS, normalizeRole, getDashboardPath } from '../constants';
+import { ROLES, DEPARTMENTS, ACADEMICIAN_DESIGNATIONS, normalizeRole, getDashboardPath } from '../constants';
 import { isFirebaseConfigured } from '../services/firebase';
 import { getReadableAuthError } from '../services/firebaseAuth';
 import {
   GraduationCap,
   Briefcase,
   Building2,
+  BookOpen,
   AlertCircle,
   Sparkles,
   Info,
@@ -33,6 +34,13 @@ const ROLE_OPTIONS = [
     icon: GraduationCap,
     color: 'var(--primary)',
     bg: 'var(--primary-light)',
+  },
+  {
+    id: ROLES.ACADEMICIAN,
+    label: 'Academician',
+    icon: BookOpen,
+    color: 'var(--warning)',
+    bg: 'rgba(245, 158, 11, 0.14)',
   },
   {
     id: ROLES.RECRUITER,
@@ -109,6 +117,11 @@ export default function LoginPage() {
     institutionName: '',
     institutionCode: '',
     authorizationCode: '',
+    // Academician fields
+    department: DEPARTMENTS[0],
+    designation: ACADEMICIAN_DESIGNATIONS[2],
+    experienceYears: '5',
+    researchAreas: '',
   });
 
   // Sync optional ?role=, ?mode=forgot, or ?reset=success query params
@@ -225,6 +238,10 @@ export default function LoginPage() {
       if (selectedRole === ROLES.STUDENT) {
         if (!formData.collegeName.trim()) {
           return 'College / Institution name is required for student registration.';
+        }
+      } else if (selectedRole === ROLES.ACADEMICIAN) {
+        if (!formData.institutionName.trim()) {
+          return 'Institution / College name is required for Academician registration.';
         }
       } else if (selectedRole === ROLES.RECRUITER) {
         if (!formData.companyName.trim()) {
@@ -383,7 +400,21 @@ export default function LoginPage() {
                   </div>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Student</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Build skills, find internships & get placed</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Build skills, find internships &amp; get placed</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => handleRoleSelection(ROLES.ACADEMICIAN)}
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '14px 18px', textAlign: 'left', borderRadius: '12px' }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '8px', backgroundColor: 'rgba(245, 158, 11, 0.14)', color: 'var(--warning)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: '14px', flexShrink: 0 }}>
+                    <BookOpen size={22} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Academician / Faculty</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Explore FDPs, faculty internships &amp; joint research</div>
                   </div>
                 </button>
 
@@ -397,7 +428,7 @@ export default function LoginPage() {
                   </div>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>Recruiter / Industry</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Post job opportunities & discover matched candidates</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Post job opportunities &amp; discover matched candidates</div>
                   </div>
                 </button>
 
@@ -864,6 +895,8 @@ export default function LoginPage() {
                     placeholder={
                       selectedRole === ROLES.INSTITUTION_ADMIN
                         ? 'e.g. Dr. Sunita Rao'
+                        : selectedRole === ROLES.ACADEMICIAN
+                        ? 'e.g. Dr. Ananya Deshmukh'
                         : selectedRole === ROLES.RECRUITER
                         ? 'e.g. Vikram Malhotra'
                         : 'e.g. Aarav Sharma'
@@ -887,6 +920,8 @@ export default function LoginPage() {
                   placeholder={
                     selectedRole === ROLES.STUDENT
                       ? 'student@college.edu.in'
+                      : selectedRole === ROLES.ACADEMICIAN
+                      ? 'faculty@college.edu.in'
                       : selectedRole === ROLES.RECRUITER
                       ? 'recruiter@company.com'
                       : 'placement@institution.ac.in'
@@ -1027,6 +1062,94 @@ export default function LoginPage() {
                             <option key={dept} value={dept}>{dept}</option>
                           ))}
                         </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ACADEMICIAN REGISTRATION FIELDS */}
+                  {selectedRole === ROLES.ACADEMICIAN && (
+                    <div style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-glass)',
+                      border: '1px solid var(--border-color)',
+                      marginBottom: '14px'
+                    }}>
+                      <div style={{
+                        display: 'flex',
+                        gap: '8px',
+                        alignItems: 'flex-start',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        color: 'var(--warning)',
+                        fontSize: '0.74rem',
+                        lineHeight: 1.4,
+                        marginBottom: '10px'
+                      }}>
+                        <ShieldCheck size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                        <span>
+                          Faculty accounts activate immediately with a <strong>Pending Verification</strong> badge until endorsed by your Institute Admin.
+                        </span>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>
+                          Institution / College Name *
+                        </label>
+                        <input
+                          type="text"
+                          name="institutionName"
+                          className="form-input"
+                          placeholder="e.g. National Institute of Technology, Delhi"
+                          value={formData.institutionName}
+                          onChange={handleInputChange}
+                          required
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Designation</label>
+                          <select name="designation" className="form-select" value={formData.designation} onChange={handleInputChange}>
+                            {ACADEMICIAN_DESIGNATIONS.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Experience (Yrs)</label>
+                          <input
+                            type="number"
+                            name="experienceYears"
+                            min="0"
+                            max="60"
+                            className="form-input"
+                            value={formData.experienceYears}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Academic Department</label>
+                        <select name="department" className="form-select" value={formData.department} onChange={handleInputChange}>
+                          {DEPARTMENTS.map((dept) => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '4px' }}>Research / Teaching Areas</label>
+                        <input
+                          type="text"
+                          name="researchAreas"
+                          className="form-input"
+                          placeholder="e.g. Cloud Systems, Edge AI, Cybersecurity"
+                          value={formData.researchAreas}
+                          onChange={handleInputChange}
+                        />
                       </div>
                     </div>
                   )}
@@ -1228,7 +1351,7 @@ export default function LoginPage() {
                 {isFirebaseConfigured ? (
                   <span><strong style={{ color: 'var(--success)' }}>● Firebase Security Active:</strong> Real Firebase Authentication & Firestore role-based access control enabled.</span>
                 ) : (
-                  <span><strong style={{ color: 'var(--danger)' }}>● Firebase Credentials Required:</strong> Configure <code>VITE_FIREBASE_*</code> in <code>.env</code> to enable account registration and login.</span>
+                  <span><strong style={{ color: 'var(--danger)' }}>● Firebase Credentials Required:</strong> Configure <code>VITE_FIREBASE_*</code> in <code>.env</code> (local) or your host&apos;s Environment Variables (Vercel → Settings → Environment Variables + Redeploy).</span>
                 )}
               </div>
             </div>

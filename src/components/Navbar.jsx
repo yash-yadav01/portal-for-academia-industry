@@ -27,6 +27,9 @@ import {
   GraduationCap,
   FolderKanban,
   Handshake,
+  BookOpen,
+  LineChart,
+  Award,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import { sanitizeSafeUrl } from '../utils/urlValidation';
@@ -97,6 +100,8 @@ export default function Navbar() {
     switch (normalizedRole) {
       case ROLES.STUDENT:
         return 'Student';
+      case ROLES.ACADEMICIAN:
+        return 'Academician / Faculty';
       case ROLES.RECRUITER:
         return 'Recruiter / Industry';
       case ROLES.INSTITUTION_ADMIN:
@@ -110,6 +115,8 @@ export default function Navbar() {
     switch (normalizedRole) {
       case ROLES.STUDENT:
         return 'var(--primary)';
+      case ROLES.ACADEMICIAN:
+        return 'var(--warning)';
       case ROLES.RECRUITER:
         return 'var(--purple)';
       case ROLES.INSTITUTION_ADMIN:
@@ -510,6 +517,23 @@ export default function Navbar() {
                 </div>
               )}
 
+              {normalizedRole === ROLES.ACADEMICIAN && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <NavLink to="/academician/dashboard" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <LayoutDashboard size={18} /> Faculty Dashboard
+                  </NavLink>
+                  <NavLink to="/academician/profile" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <User size={18} /> Faculty Profile
+                  </NavLink>
+                  <NavLink to="/academician/programs" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <BookOpen size={18} /> Industry Programs &amp; FDPs
+                  </NavLink>
+                  <NavLink to="/academician/applications" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <FileCheck size={18} /> My Applications
+                  </NavLink>
+                </div>
+              )}
+
               {normalizedRole === ROLES.RECRUITER && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <NavLink to="/recruiter/dashboard" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
@@ -527,6 +551,12 @@ export default function Navbar() {
                   <NavLink to="/recruiter/applicants" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <Users size={18} /> Candidates &amp; Applicants
                   </NavLink>
+                  <NavLink to="/recruiter/programs" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <Award size={18} /> Programs &amp; Assessments
+                  </NavLink>
+                  <NavLink to="/recruiter/analytics" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <LineChart size={18} /> Hiring Analytics
+                  </NavLink>
                   <NavLink to="/recruiter/collaborations" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <Handshake size={18} /> Campus Collaborations
                   </NavLink>
@@ -542,13 +572,16 @@ export default function Navbar() {
                     <Building2 size={18} /> Institution Profile
                   </NavLink>
                   <NavLink to="/institution/students" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
-                    <Users size={18} /> Student Directory
+                    <Users size={18} /> Student &amp; Faculty Directory
                   </NavLink>
                   <NavLink to="/institution/skill-analysis" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <BarChart3 size={18} /> Skill Gap Analytics
                   </NavLink>
                   <NavLink to="/institution/placements" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <TrendingUp size={18} /> Placement Tracking
+                  </NavLink>
+                  <NavLink to="/institution/analytics" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
+                    <LineChart size={18} /> Ecosystem Analytics
                   </NavLink>
                   <NavLink to="/institution/collaborations" onClick={() => setMobileMenuOpen(false)} style={mobileNavLinkStyle}>
                     <Handshake size={18} /> Collaborations &amp; MoUs

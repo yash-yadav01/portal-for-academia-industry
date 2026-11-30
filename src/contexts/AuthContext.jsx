@@ -16,6 +16,8 @@ import {
   updateStudentProfile,
   updateRecruiterProfile,
   updateInstitutionProfile,
+  updateAcademicianProfile,
+  getInstitutionalRecordByEmail,
 } from '../services/firestoreService';
 import { ROLES, ROLE_LABELS, normalizeRole } from '../constants';
 
@@ -210,10 +212,10 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Real Email & Password Registration for Student, Recruiter, and authorized Institute Admin
+  // Real Email & Password Registration for Student, Academician, Recruiter, and authorized Institute Admin
   const registerWithEmail = async ({ role, formData }) => {
     const requestedRole = normalizeRole(role);
-    if (![ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
+    if (![ROLES.STUDENT, ROLES.ACADEMICIAN, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
       throw new Error('Invalid role selected for registration.');
     }
 
@@ -255,19 +257,40 @@ export function AuthProvider({ children }) {
 
       // Create role-specific Firestore document
       if (requestedRole === ROLES.STUDENT) {
+        const matchedRoster = await getInstitutionalRecordByEmail(normalizedEmail).catch(() => null);
         await updateStudentProfile(normalizedUser.uid, {
           uid: normalizedUser.uid,
           name: formData.name.trim(),
-          email: formData.email.trim().toLowerCase(),
-          collegeName: formData.collegeName.trim(),
+          email: normalizedEmail,
+          collegeName: formData.collegeName.trim() || matchedRoster?.institutionName || '',
           university: (formData.university || '').trim(),
-          degree: formData.degree || 'B.Tech',
-          branch: formData.branch || 'Computer Science & Engineering',
-          graduationYear: formData.graduationYear || '2026',
+          degree: formData.degree || matchedRoster?.degree || 'B.Tech',
+          branch: formData.branch || matchedRoster?.branch || 'Computer Science & Engineering',
+          graduationYear: formData.graduationYear || matchedRoster?.graduationYear || '2026',
+          ...(matchedRoster?.cgpa ? { cgpa: matchedRoster.cgpa } : {}),
+          ...(matchedRoster?.rollNumber ? { rollNumber: matchedRoster.rollNumber } : {}),
+          ...(matchedRoster ? { verifiedAcademicRecord: true } : {}),
           location: (formData.location || '').trim(),
           skills: [],
           resumeURL: '',
           about: '',
+        });
+      } else if (requestedRole === ROLES.ACADEMICIAN) {
+        const researchList = String(formData.researchAreas || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        await updateAcademicianProfile(normalizedUser.uid, {
+          uid: normalizedUser.uid,
+          name: formData.name.trim(),
+          email: normalizedEmail,
+          institutionName: (formData.institutionName || '').trim(),
+          department: formData.department || 'Computer Science & Engineering',
+          designation: formData.designation || 'Assistant Professor',
+          experienceYears: Number(formData.experienceYears || 0) || 0,
+          expertiseSkills: [],
+          researchAreas: researchList,
+          bio: '',
         });
       } else if (requestedRole === ROLES.RECRUITER) {
         await updateRecruiterProfile(normalizedUser.uid, {
@@ -317,7 +340,7 @@ export function AuthProvider({ children }) {
   const assignRole = async (role, extraData = {}) => {
     if (!currentUser) return;
     const requestedRole = normalizeRole(role);
-    if (![ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
+    if (![ROLES.STUDENT, ROLES.ACADEMICIAN, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN].includes(requestedRole)) {
       throw new Error('Invalid role selected.');
     }
 
@@ -352,19 +375,36 @@ export function AuthProvider({ children }) {
       await createUserProfile(profileData);
 
       if (requestedRole === ROLES.STUDENT) {
+        const matchedRoster = await getInstitutionalRecordByEmail(profileData.email).catch(() => null);
         await updateStudentProfile(currentUser.uid, {
           uid: currentUser.uid,
           name: profileData.name,
           email: profileData.email,
-          collegeName: (extraData.collegeName || '').trim(),
+          collegeName: (extraData.collegeName || matchedRoster?.institutionName || '').trim(),
           university: (extraData.university || '').trim(),
-          degree: extraData.degree || 'B.Tech',
-          branch: extraData.branch || 'Computer Science & Engineering',
-          graduationYear: extraData.graduationYear || '2026',
+          degree: extraData.degree || matchedRoster?.degree || 'B.Tech',
+          branch: extraData.branch || matchedRoster?.branch || 'Computer Science & Engineering',
+          graduationYear: extraData.graduationYear || matchedRoster?.graduationYear || '2026',
+          ...(matchedRoster?.cgpa ? { cgpa: matchedRoster.cgpa } : {}),
+          ...(matchedRoster?.rollNumber ? { rollNumber: matchedRoster.rollNumber } : {}),
+          ...(matchedRoster ? { verifiedAcademicRecord: true } : {}),
           location: (extraData.location || '').trim(),
           skills: [],
           resumeURL: '',
           about: '',
+        });
+      } else if (requestedRole === ROLES.ACADEMICIAN) {
+        await updateAcademicianProfile(currentUser.uid, {
+          uid: currentUser.uid,
+          name: profileData.name,
+          email: profileData.email,
+          institutionName: (extraData.institutionName || '').trim(),
+          department: extraData.department || 'Computer Science & Engineering',
+          designation: extraData.designation || 'Assistant Professor',
+          experienceYears: 0,
+          expertiseSkills: [],
+          researchAreas: [],
+          bio: '',
         });
       } else if (requestedRole === ROLES.RECRUITER) {
         await updateRecruiterProfile(currentUser.uid, {

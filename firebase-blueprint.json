@@ -9,7 +9,7 @@
         "name": { "type": "string", "description": "Display name" },
         "email": { "type": "string", "format": "email", "description": "Normalized lowercase email" },
         "photoURL": { "type": "string", "description": "Profile avatar URL" },
-        "role": { "type": "string", "enum": ["student", "recruiter", "institution_admin"], "description": "Immutable canonical user role" },
+        "role": { "type": "string", "enum": ["student", "academician", "recruiter", "institution_admin"], "description": "Immutable canonical user role" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "role"]
@@ -144,6 +144,9 @@
         "type": { "type": "string", "enum": ["resume", "certificate", "internship_report", "academic_record"] },
         "title": { "type": "string" },
         "downloadURL": { "type": "string" },
+        "providerName": { "type": "string" },
+        "externalCredentialId": { "type": "string" },
+        "verificationUrl": { "type": "string" },
         "verificationStatus": { "type": "string", "enum": ["pending", "verified", "needs_revision"] },
         "uploadedAt": { "type": "string", "format": "date-time" }
       },
@@ -204,12 +207,91 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["recipientId", "senderId", "type", "title", "message", "read"]
+    },
+    "AcademicianProfile": {
+      "title": "AcademicianProfile",
+      "description": "Faculty / academician profile, expertise, research areas, and Institute Admin verification status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "institutionName": { "type": "string" },
+        "experienceYears": { "type": "number" },
+        "expertiseSkills": { "type": "array" },
+        "researchAreas": { "type": "array" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "needs_review"] }
+      },
+      "required": ["uid"]
+    },
+    "IndustryProgram": {
+      "title": "IndustryProgram",
+      "description": "Industry-published training program, certification track, workshop, mentorship, FDP, or collaborative research call.",
+      "type": "object",
+      "properties": {
+        "recruiterId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "audience": { "type": "string", "enum": ["student", "academician"] },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "duration": { "type": "string" },
+        "mode": { "type": "string" },
+        "skillsCovered": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recruiterId", "audience", "title"]
+    },
+    "FacultyApplication": {
+      "title": "FacultyApplication",
+      "description": "Academician application to a faculty internship, FDP, consultancy, or research call, including issued CERT-FDP ID.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string" },
+        "recruiterId": { "type": "string" },
+        "academicianId": { "type": "string" },
+        "status": { "type": "string", "enum": ["applied", "shortlisted", "accepted", "completed", "declined"] },
+        "certificateId": { "type": "string" },
+        "appliedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "recruiterId", "academicianId", "status"]
+    },
+    "IndustryAssessment": {
+      "title": "IndustryAssessment",
+      "description": "Company-authored custom skill assessment rubric.",
+      "type": "object",
+      "properties": {
+        "recruiterId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "title": { "type": "string" },
+        "targetRole": { "type": "string" },
+        "durationMinutes": { "type": "number" },
+        "questions": { "type": "array" }
+      },
+      "required": ["recruiterId", "title", "questions"]
+    },
+    "InstitutionalRecord": {
+      "title": "InstitutionalRecord",
+      "description": "Official CSV-imported academic roster record used to verify enrolled student profiles.",
+      "type": "object",
+      "properties": {
+        "institutionId": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "branch": { "type": "string" },
+        "graduationYear": { "type": "string" },
+        "cgpa": { "type": "number" }
+      },
+      "required": ["institutionId", "email", "name"]
     }
   },
   "firestore": {
     "/users/{userId}": { "schema": "User", "description": "Authenticated user account and role mapping." },
     "/authorizedAdmins/{adminEmail}": { "schema": "AuthorizedAdmin", "description": "Institute Admin email allowlist." },
     "/students/{userId}": { "schema": "StudentProfile", "description": "Student competency and portfolio profiles." },
+    "/academicians/{userId}": { "schema": "AcademicianProfile", "description": "Academician and faculty profiles with admin verification status." },
     "/recruiters/{userId}": { "schema": "RecruiterProfile", "description": "Industry partner profiles." },
     "/institutions/{userId}": { "schema": "InstitutionProfile", "description": "Academic institution profiles." },
     "/opportunities/{oppId}": { "schema": "Opportunity", "description": "Internships, jobs, apprenticeships, and live projects." },
@@ -220,6 +302,10 @@
     "/learningEnrollments/{enrollmentId}": { "schema": "LearningEnrollment", "description": "Student enrollments in learning programs." },
     "/internshipLogs/{logId}": { "schema": "InternshipLog", "description": "Weekly internship progress milestones." },
     "/collaborations/{collabId}": { "schema": "Collaboration", "description": "Academia–Industry partnerships and MoUs." },
-    "/notifications/{notifId}": { "schema": "Notification", "description": "Cross-role activity notifications." }
+    "/notifications/{notifId}": { "schema": "Notification", "description": "Cross-role activity notifications." },
+    "/industryPrograms/{programId}": { "schema": "IndustryProgram", "description": "Industry-published student learning programs and faculty FDPs." },
+    "/facultyApplications/{appId}": { "schema": "FacultyApplication", "description": "Academician applications to industry FDPs and research tracks." },
+    "/industryAssessments/{assessmentId}": { "schema": "IndustryAssessment", "description": "Industry-authored skill benchmark rubrics." },
+    "/institutionalRecords/{recordId}": { "schema": "InstitutionalRecord", "description": "CSV-imported institutional student roster records." }
   }
 }

@@ -30,6 +30,14 @@ import OpportunityManager from '../pages/recruiter/OpportunityManager';
 import CreateOpportunity from '../pages/recruiter/CreateOpportunity';
 import RecruiterApplicants from '../pages/recruiter/RecruiterApplicants';
 import RecruiterCollaborations from '../pages/recruiter/RecruiterCollaborations';
+import RecruiterPrograms from '../pages/recruiter/RecruiterPrograms';
+import RecruiterAnalytics from '../pages/recruiter/RecruiterAnalytics';
+
+// Academician Pages (Phase 8)
+import AcademicianDashboard from '../pages/academician/AcademicianDashboard';
+import AcademicianProfile from '../pages/academician/AcademicianProfile';
+import AcademicianPrograms from '../pages/academician/AcademicianPrograms';
+import AcademicianApplications from '../pages/academician/AcademicianApplications';
 
 // Institution Pages
 import InstitutionDashboard from '../pages/institution/InstitutionDashboard';
@@ -38,6 +46,7 @@ import InstitutionCollaborations from '../pages/institution/InstitutionCollabora
 import StudentDirectory from '../pages/institution/StudentDirectory';
 import SkillGapAnalysis from '../pages/institution/SkillGapAnalysis';
 import PlacementTracker from '../pages/institution/PlacementTracker';
+import EcosystemAnalytics from '../pages/institution/EcosystemAnalytics';
 
 // Shared Phase 6 Pages
 import NotificationsPage from '../pages/NotificationsPage';
@@ -88,7 +97,25 @@ export default function AppRoutes() {
         <Route path="opportunities" element={<OpportunityManager />} />
         <Route path="opportunities/create" element={<CreateOpportunity />} />
         <Route path="applicants" element={<RecruiterApplicants />} />
+        <Route path="programs" element={<RecruiterPrograms />} />
+        <Route path="analytics" element={<RecruiterAnalytics />} />
         <Route path="collaborations" element={<RecruiterCollaborations />} />
+      </Route>
+
+      {/* ACADEMICIAN ROUTES (PHASE 8) */}
+      <Route
+        path="/academician"
+        element={
+          <RoleProtectedRoute allowedRoles={[ROLES.ACADEMICIAN]}>
+            <DashboardLayout />
+          </RoleProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="/academician/dashboard" replace />} />
+        <Route path="dashboard" element={<AcademicianDashboard />} />
+        <Route path="profile" element={<AcademicianProfile />} />
+        <Route path="programs" element={<AcademicianPrograms />} />
+        <Route path="applications" element={<AcademicianApplications />} />
       </Route>
 
       {/* INSTITUTION ADMIN ROUTES */}
@@ -105,6 +132,7 @@ export default function AppRoutes() {
         <Route path="profile" element={<InstitutionProfile />} />
         <Route path="students" element={<StudentDirectory />} />
         <Route path="skill-analysis" element={<SkillGapAnalysis />} />
+        <Route path="analytics" element={<EcosystemAnalytics />} />
         <Route path="placements" element={<PlacementTracker />} />
         <Route path="collaborations" element={<InstitutionCollaborations />} />
       </Route>
@@ -112,7 +140,7 @@ export default function AppRoutes() {
       {/* SHARED AUTHENTICATED WORKSPACE ROUTES (PHASE 6) */}
       <Route
         element={
-          <RoleProtectedRoute allowedRoles={[ROLES.STUDENT, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN]}>
+          <RoleProtectedRoute allowedRoles={[ROLES.STUDENT, ROLES.ACADEMICIAN, ROLES.RECRUITER, ROLES.INSTITUTION_ADMIN]}>
             <DashboardLayout />
           </RoleProtectedRoute>
         }

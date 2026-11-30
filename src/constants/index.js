@@ -1,17 +1,24 @@
 export const ROLES = {
   STUDENT: 'student',
+  ACADEMICIAN: 'academician',
   RECRUITER: 'recruiter',
   INSTITUTION_ADMIN: 'institution_admin',
 };
 
 export const ROLE_LABELS = {
   [ROLES.STUDENT]: 'Student',
+  [ROLES.ACADEMICIAN]: 'Academician / Faculty',
   [ROLES.RECRUITER]: 'Recruiter / Industry',
   [ROLES.INSTITUTION_ADMIN]: 'Institute Admin',
 };
 
 const ROLE_ALIASES = {
   [ROLES.STUDENT]: ROLES.STUDENT,
+  [ROLES.ACADEMICIAN]: ROLES.ACADEMICIAN,
+  faculty: ROLES.ACADEMICIAN,
+  'faculty member': ROLES.ACADEMICIAN,
+  professor: ROLES.ACADEMICIAN,
+  'academician / faculty': ROLES.ACADEMICIAN,
   [ROLES.RECRUITER]: ROLES.RECRUITER,
   'recruiter / industry': ROLES.RECRUITER,
   [ROLES.INSTITUTION_ADMIN]: ROLES.INSTITUTION_ADMIN,
@@ -40,10 +47,54 @@ export function normalizeRole(role) {
 export function getDashboardPath(role) {
   const normalized = normalizeRole(role);
   if (normalized === ROLES.STUDENT) return '/student/dashboard';
+  if (normalized === ROLES.ACADEMICIAN) return '/academician/dashboard';
   if (normalized === ROLES.RECRUITER) return '/recruiter/dashboard';
   if (normalized === ROLES.INSTITUTION_ADMIN) return '/institution/dashboard';
   return '/';
 }
+
+export const ACADEMICIAN_DESIGNATIONS = [
+  'Assistant Professor',
+  'Associate Professor',
+  'Professor',
+  'Head of Department',
+  'Research Scholar',
+  'Dean / Academic Lead',
+];
+
+export const INDUSTRY_PROGRAM_AUDIENCES = {
+  STUDENT: 'student',
+  ACADEMICIAN: 'academician',
+};
+
+export const STUDENT_PROGRAM_CATEGORIES = [
+  'Training Course',
+  'Certification Program',
+  'Workshop',
+  'Mentorship Initiative',
+  'Guest Lecture',
+  'Innovation Challenge',
+];
+
+export const ACADEMICIAN_PROGRAM_CATEGORIES = [
+  'Faculty Internship',
+  'Industrial Training',
+  'Faculty Development Program (FDP)',
+  'Consultancy Opportunity',
+  'Collaborative Research Project',
+];
+
+export const EXTERNAL_CERT_PROVIDERS = [
+  'NPTEL',
+  'Coursera',
+  'edX',
+  'AWS Training & Certification',
+  'Google Cloud Skills Boost',
+  'Microsoft Learn',
+  'Credly',
+  'Oracle University',
+  'Other External Provider',
+];
 
 export const APPLICATION_STATUS = {
   APPLIED: 'applied',
@@ -61,6 +112,17 @@ export const APPLICATION_STATUS_LABELS = {
   interview: 'Interview Scheduled',
   selected: 'Selected / Hired',
   rejected: 'Rejected',
+};
+
+export const FACULTY_APPLICATION_STATUS_LABELS = {
+  applied: 'Applied',
+  submitted: 'Submitted',
+  under_review: 'Under Review',
+  shortlisted: 'Shortlisted',
+  accepted: 'Accepted / Active',
+  active: 'Active Engagement',
+  completed: 'Completed & Certified',
+  declined: 'Declined',
 };
 
 export const SKILL_LEVELS = {
@@ -99,7 +161,9 @@ export const COLLABORATION_TYPES = {
   MOU: 'MoU & Partnership',
   CAMPUS_DRIVE: 'Campus Placement Drive',
   WORKSHOP: 'Joint Workshop / FDP',
+  GUEST_LECTURE: 'Guest Lecture / Mentorship',
   HACKATHON: 'Industry Hackathon',
+  RESEARCH: 'Collaborative Research Project',
   CURRICULUM: 'Curriculum Intervention',
 };
 
@@ -107,7 +171,9 @@ export const COLLABORATION_TYPE_LIST = [
   COLLABORATION_TYPES.MOU,
   COLLABORATION_TYPES.CAMPUS_DRIVE,
   COLLABORATION_TYPES.WORKSHOP,
+  COLLABORATION_TYPES.GUEST_LECTURE,
   COLLABORATION_TYPES.HACKATHON,
+  COLLABORATION_TYPES.RESEARCH,
   COLLABORATION_TYPES.CURRICULUM,
 ];
 

@@ -18,6 +18,7 @@ import {
   COLLABORATION_STATUSES,
   NOTIFICATION_TYPES,
   APPLICATION_STATUS_LABELS,
+  FACULTY_APPLICATION_STATUS_LABELS,
   ROLES,
 } from '../constants';
 import { isValidSafeUrl, sanitizeSafeUrl, sanitizeSafeMediaUrl } from '../utils/urlValidation';
@@ -32,6 +33,11 @@ import {
   MOCK_SAVED,
   MOCK_COLLABORATIONS,
   MOCK_NOTIFICATIONS,
+  MOCK_ACADEMICIANS,
+  MOCK_INDUSTRY_PROGRAMS,
+  MOCK_FACULTY_APPLICATIONS,
+  MOCK_INDUSTRY_ASSESSMENTS,
+  MOCK_INSTITUTIONAL_RECORDS,
 } from './mockData';
 
 // Local store keys for non-auth development fallback when Firebase is not configured
@@ -39,6 +45,7 @@ const LS_KEYS = {
   STUDENTS: 'sih_store_students',
   RECRUITERS: 'sih_store_recruiters',
   INSTITUTIONS: 'sih_store_institutions',
+  ACADEMICIANS: 'sih_store_academicians',
   OPPORTUNITIES: 'sih_store_opportunities',
   APPLICATIONS: 'sih_store_applications',
   INTERNSHIP_LOGS: 'sih_store_internship_logs',
@@ -49,6 +56,10 @@ const LS_KEYS = {
   COLLABORATIONS: 'sih_store_collaborations',
   NOTIFICATIONS: 'sih_store_notifications',
   READ_SYNTHETIC_NOTIFS: 'sih_store_read_synth_notifs',
+  INDUSTRY_PROGRAMS: 'sih_store_industry_programs',
+  FACULTY_APPLICATIONS: 'sih_store_faculty_applications',
+  INDUSTRY_ASSESSMENTS: 'sih_store_industry_assessments',
+  INSTITUTIONAL_RECORDS: 'sih_store_institutional_records',
 };
 
 function getLocalStore(key, initial) {
@@ -838,12 +849,20 @@ export async function getStudentPortfolioDocuments(studentId) {
 export async function createPortfolioDocument(docId, docData) {
   assertStudentOwnership(docData?.studentId);
 
+  if (docData?.verificationUrl && !isValidSafeUrl(docData.verificationUrl)) {
+    throw new Error('External verification link must start with http:// or https://.');
+  }
+
   const safeDownloadUrl = sanitizeMediaUrl(docData.downloadURL, Boolean(docData.isLocalFallback));
+  const safeVerificationUrl = sanitizeSafeUrl(docData.verificationUrl || '');
 
   const payload = {
     ...docData,
     id: docId,
     downloadURL: safeDownloadUrl,
+    providerName: String(docData.providerName || '').trim(),
+    externalCredentialId: String(docData.externalCredentialId || '').trim(),
+    verificationUrl: safeVerificationUrl,
     verificationStatus: 'pending',
     verifiedBy: '',
     verifiedByName: '',
@@ -2504,6 +2523,76 @@ async function buildSyntheticNotifications(uid, role) {
             createdAt: a.completionRecord.completedAt || a.updatedAt,
           });
         });
+    } else if (canonicalRole === ROLES.ACADEMICIAN) {
+      const [facProfile, facApps, programs] = await Promise.all([
+        getAcademicianProfile(uid),
+        getFacultyApplicationsByAcademician(uid),
+        getIndustryPrograms({ audience: 'academician' }),
+      ]);
+
+      if (facProfile?.verificationStatus === 'verified') {
+        const id = `synth_acad_verified_${uid}`;
+        synth.push({
+          id,
+          recipientId: uid,
+          senderId: facProfile.verifiedBy || 'institution',
+          type: NOTIFICATION_TYPES.SYSTEM,
+          title: 'Academician Profile Verified',
+          message: `${facProfile.verifiedByName || 'Institution Admin'} verified your faculty credentials for ${facProfile.institutionName || 'campus collaboration'}.`,
+          actionPath: '/academician/profile',
+          read: readSet.has(id),
+          synthetic: true,
+          createdAt: facProfile.verifiedAt || new Date().toISOString(),
+        });
+      }
+
+      (facApps || []).forEach((app) => {
+        if (app.certificateId) {
+          const id = `synth_fac_cert_${app.id}`;
+          synth.push({
+            id,
+            recipientId: uid,
+            senderId: app.recruiterId || 'recruiter',
+            type: NOTIFICATION_TYPES.LIFECYCLE,
+            title: `FDP / Faculty Credential Ready: ${app.certificateId}`,
+            message: `${app.companyName || 'Industry Partner'} issued completion certification for ${app.programTitle}.`,
+            actionPath: `/verify?id=${encodeURIComponent(app.certificateId)}`,
+            read: readSet.has(id),
+            synthetic: true,
+            createdAt: app.updatedAt || app.appliedAt,
+          });
+        } else if (app.status !== 'applied') {
+          const id = `synth_fac_app_${app.id}_${app.status}`;
+          synth.push({
+            id,
+            recipientId: uid,
+            senderId: app.recruiterId || 'recruiter',
+            type: NOTIFICATION_TYPES.APPLICATION,
+            title: `${app.programTitle}: ${FACULTY_APPLICATION_STATUS_LABELS[app.status] || app.status}`,
+            message: app.mentorFeedback || `${app.companyName || 'Industry Host'} updated your faculty program status.`,
+            actionPath: '/academician/applications',
+            read: readSet.has(id),
+            synthetic: true,
+            createdAt: app.updatedAt || app.appliedAt,
+          });
+        }
+      });
+
+      (programs || []).slice(0, 2).forEach((prog) => {
+        const id = `synth_acad_prog_${prog.id}`;
+        synth.push({
+          id,
+          recipientId: uid,
+          senderId: prog.recruiterId || 'recruiter',
+          type: NOTIFICATION_TYPES.COLLABORATION,
+          title: `New ${prog.category}: ${prog.title}`,
+          message: `${prog.companyName || 'Industry Partner'} · ${prog.duration || 'Open Cohort'}`,
+          actionPath: '/academician/programs',
+          read: readSet.has(id),
+          synthetic: true,
+          createdAt: prog.createdAt,
+        });
+      });
     }
   } catch (err) {
     // Gracefully skip synthetic generation on transient read failure
@@ -2646,38 +2735,863 @@ export async function verifyCompletionCertificate(certificateId, { actorUid = ''
       String(app.completionRecord.certificateId || '').trim().toUpperCase() === normalizedQuery
   );
 
-  if (!match) {
+  if (match) {
+    const [student, opportunity] = await Promise.all([
+      getStudentProfile(match.studentId).catch(() => null),
+      getOpportunityById(match.opportunityId).catch(() => null),
+    ]);
+
+    const record = match.completionRecord;
     return {
-      valid: false,
-      certificateId: normalizedQuery,
+      valid: true,
+      certificateId: record.certificateId,
+      candidateName: student?.name || 'Verified Candidate',
+      branch: student?.branch || 'Engineering Cohort',
+      graduationYear: student?.graduationYear || '',
+      collegeName: student?.collegeName || 'Partner Academic Institution',
+      companyName: record.completedByName || opportunity?.companyName || 'Host Organization',
+      opportunityTitle: opportunity?.title || 'Industry Engagement',
+      opportunityType: opportunity?.type || 'Internship / Live Project',
+      duration: opportunity?.duration || '',
+      mentorName: opportunity?.mentorName || record.completedByName || '',
+      finalGrade: record.finalGrade || 'Completed',
+      totalHours: Number(record.totalHours || 0),
+      mentorRemarks: record.mentorRemarks || '',
+      completedAt: record.completedAt || match.updatedAt,
+      verificationScope: 'SIH26044 Verified Completion Registry',
     };
   }
 
-  const [student, opportunity] = await Promise.all([
-    getStudentProfile(match.studentId).catch(() => null),
-    getOpportunityById(match.opportunityId).catch(() => null),
-  ]);
+  // Check Faculty / FDP completion credentials (CERT-FDP-...)
+  let facApps = [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'facultyApplications'));
+      facApps = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (_) {
+      if (actorUid) {
+        const [asFaculty, asRecruiter] = await Promise.all([
+          getFacultyApplicationsByAcademician(actorUid).catch(() => []),
+          getFacultyApplicationsByRecruiter(actorUid).catch(() => []),
+        ]);
+        facApps = [...asFaculty, ...asRecruiter];
+      }
+    }
+  } else {
+    facApps = getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS);
+  }
 
-  const record = match.completionRecord;
+  const facMatch = facApps.find(
+    (app) =>
+      app?.status === 'completed' &&
+      String(app.certificateId || '').trim().toUpperCase() === normalizedQuery
+  );
+
+  if (facMatch) {
+    return {
+      valid: true,
+      certificateId: facMatch.certificateId,
+      candidateName: facMatch.applicantName || 'Verified Faculty Member',
+      branch: facMatch.department || 'Academic Faculty',
+      graduationYear: '',
+      collegeName: facMatch.institutionName || 'Partner Academic Institution',
+      companyName: facMatch.companyName || 'Industry Partner',
+      opportunityTitle: facMatch.programTitle || 'Faculty Development Program',
+      opportunityType: facMatch.programCategory || 'Faculty Development Program (FDP)',
+      duration: 'Industry-Certified Faculty Track',
+      mentorName: facMatch.companyName || 'Industry Host',
+      finalGrade: 'FDP Completed',
+      totalHours: 30,
+      mentorRemarks: facMatch.mentorFeedback || 'Verified completion of industry-academia faculty engagement.',
+      completedAt: facMatch.updatedAt || facMatch.appliedAt,
+      verificationScope: 'SIH26044 Verified Faculty & FDP Registry',
+    };
+  }
+
+  // Check verified external portfolio credentials by externalCredentialId
+  let docs = [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'portfolioDocuments'));
+      docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (_) {
+      if (actorUid) {
+        docs = await getStudentPortfolioDocuments(actorUid).catch(() => []);
+      }
+    }
+  } else {
+    docs = getLocalStore(LS_KEYS.PORTFOLIO_DOCS, []);
+  }
+
+  const extMatch = docs.find(
+    (d) =>
+      d?.verificationStatus === 'verified' &&
+      String(d.externalCredentialId || '').trim().toUpperCase() === normalizedQuery
+  );
+
+  if (extMatch) {
+    const student = await getStudentProfile(extMatch.studentId).catch(() => null);
+    return {
+      valid: true,
+      certificateId: extMatch.externalCredentialId,
+      candidateName: student?.name || 'Verified Student',
+      branch: student?.branch || 'Engineering Cohort',
+      graduationYear: student?.graduationYear || '',
+      collegeName: student?.collegeName || 'Partner Academic Institution',
+      companyName: extMatch.providerName || 'External Certification Provider',
+      opportunityTitle: extMatch.title || 'Verified External Credential',
+      opportunityType: extMatch.type || 'External Certification',
+      duration: '',
+      mentorName: extMatch.verifiedByName || 'Institution Admin',
+      finalGrade: 'Institution Verified',
+      totalHours: 0,
+      mentorRemarks: extMatch.remarks || 'External certification verified by campus placement authority.',
+      completedAt: extMatch.verifiedAt || extMatch.uploadedAt,
+      verificationUrl: sanitizeSafeUrl(extMatch.verificationUrl || ''),
+      verificationScope: 'SIH26044 Verified External Credential Registry',
+    };
+  }
+
   return {
-    valid: true,
-    certificateId: record.certificateId,
-    candidateName: student?.name || 'Verified Candidate',
-    branch: student?.branch || 'Engineering Cohort',
-    graduationYear: student?.graduationYear || '',
-    collegeName: student?.collegeName || 'Partner Academic Institution',
-    companyName: record.completedByName || opportunity?.companyName || 'Host Organization',
-    opportunityTitle: opportunity?.title || 'Industry Engagement',
-    opportunityType: opportunity?.type || 'Internship / Live Project',
-    duration: opportunity?.duration || '',
-    mentorName: opportunity?.mentorName || record.completedByName || '',
-    finalGrade: record.finalGrade || 'Completed',
-    totalHours: Number(record.totalHours || 0),
-    mentorRemarks: record.mentorRemarks || '',
-    completedAt: record.completedAt || match.updatedAt,
-    verificationScope: 'SIH26044 Verified Completion Registry',
+    valid: false,
+    certificateId: normalizedQuery,
   };
 }
+
+// -------------------------------------------------------------
+// PHASE 8: ACADEMICIAN / FACULTY PORTAL SERVICES
+// -------------------------------------------------------------
+
+export async function getAcademicianProfile(uid) {
+  const defaultProfile = {
+    uid,
+    name: '',
+    email: '',
+    designation: 'Assistant Professor',
+    department: 'Computer Science & Engineering',
+    institutionName: '',
+    experienceYears: 0,
+    expertiseSkills: [],
+    researchAreas: [],
+    bio: '',
+    verificationStatus: 'pending',
+    verifiedBy: '',
+    verifiedByName: '',
+    remarks: '',
+    verifiedAt: '',
+  };
+
+  if (isFirebaseConfigured && db && uid) {
+    try {
+      const snap = await getDoc(doc(db, 'academicians', uid));
+      if (snap.exists()) return { ...defaultProfile, ...snap.data(), uid: snap.id };
+      return defaultProfile;
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getAcademicianProfile error:', e);
+      }
+      return defaultProfile;
+    }
+  }
+
+  const list = getLocalStore(LS_KEYS.ACADEMICIANS, MOCK_ACADEMICIANS);
+  return list.find((a) => a.uid === uid) || defaultProfile;
+}
+
+export async function updateAcademicianProfile(uid, data) {
+  if (!uid) throw new Error('Academician authentication is required.');
+  if (isFirebaseConfigured && (!auth?.currentUser || auth.currentUser.uid !== uid)) {
+    const err = new Error('Unauthorized: You can only update your own faculty profile.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+
+  const sanitized = {
+    ...data,
+    uid,
+    name: String(data.name || '').trim(),
+    designation: String(data.designation || 'Assistant Professor').trim(),
+    department: String(data.department || 'Computer Science & Engineering').trim(),
+    institutionName: String(data.institutionName || '').trim(),
+    experienceYears: Math.max(0, Number(data.experienceYears || 0) || 0),
+    expertiseSkills: Array.isArray(data.expertiseSkills) ? data.expertiseSkills.filter(Boolean) : [],
+    researchAreas: Array.isArray(data.researchAreas) ? data.researchAreas.filter(Boolean) : [],
+    bio: String(data.bio || '').trim(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Prevent faculty self-escalation of verification badge fields
+  delete sanitized.verificationStatus;
+  delete sanitized.verifiedBy;
+  delete sanitized.verifiedByName;
+  delete sanitized.verifiedAt;
+  delete sanitized.remarks;
+
+  if (isFirebaseConfigured && db) {
+    const refDoc = doc(db, 'academicians', uid);
+    const snap = await getDoc(refDoc);
+    const baseVerification = snap.exists()
+      ? {}
+      : { verificationStatus: 'pending', verifiedBy: '', verifiedByName: '', remarks: '', verifiedAt: '' };
+    const payload = { ...baseVerification, ...sanitized };
+    await setDoc(refDoc, payload, { merge: true });
+    return { ...(snap.exists() ? snap.data() : {}), ...payload };
+  }
+
+  const list = getLocalStore(LS_KEYS.ACADEMICIANS, MOCK_ACADEMICIANS);
+  const idx = list.findIndex((a) => a.uid === uid);
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...sanitized };
+    setLocalStore(LS_KEYS.ACADEMICIANS, list);
+    return list[idx];
+  }
+  const created = {
+    verificationStatus: 'pending',
+    verifiedBy: '',
+    verifiedByName: '',
+    remarks: '',
+    verifiedAt: '',
+    ...sanitized,
+  };
+  list.unshift(created);
+  setLocalStore(LS_KEYS.ACADEMICIANS, list);
+  return created;
+}
+
+export async function getAllAcademicians() {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'academicians'));
+      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getAllAcademicians error:', e);
+      }
+      return [];
+    }
+  }
+  return getLocalStore(LS_KEYS.ACADEMICIANS, MOCK_ACADEMICIANS);
+}
+
+export async function verifyAcademicianProfile(
+  uid,
+  { verificationStatus, verifiedBy, verifiedByName, remarks = '' }
+) {
+  if (!uid || !verifiedBy) {
+    throw new Error('Academician UID and Institution Admin identity are required.');
+  }
+  if (!['pending', 'verified', 'needs_review'].includes(verificationStatus)) {
+    throw new Error('Invalid academician verification status.');
+  }
+  if (isFirebaseConfigured && (!auth?.currentUser || auth.currentUser.uid !== verifiedBy)) {
+    const err = new Error('Unauthorized: Authenticated Institution Admin mismatch.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+
+  const now = new Date().toISOString();
+  const updateData = {
+    verificationStatus,
+    verifiedBy,
+    verifiedByName: String(verifiedByName || 'Institution Admin').trim(),
+    remarks: String(remarks || '').trim(),
+    verifiedAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    await setDoc(doc(db, 'academicians', uid), updateData, { merge: true });
+    await tryNotifyUser({
+      recipientId: uid,
+      senderId: verifiedBy,
+      type: NOTIFICATION_TYPES.SYSTEM,
+      title: `Faculty Verification ${verificationStatus === 'verified' ? 'Approved' : 'Updated'}`,
+      message: `${updateData.verifiedByName} marked your faculty profile status as "${verificationStatus.replace('_', ' ')}".`,
+      actionPath: '/academician/profile',
+    });
+    return { uid, ...updateData };
+  }
+
+  const list = getLocalStore(LS_KEYS.ACADEMICIANS, MOCK_ACADEMICIANS);
+  const idx = list.findIndex((a) => a.uid === uid);
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...updateData };
+    setLocalStore(LS_KEYS.ACADEMICIANS, list);
+  }
+  await tryNotifyUser({
+    recipientId: uid,
+    senderId: verifiedBy,
+    type: NOTIFICATION_TYPES.SYSTEM,
+    title: `Faculty Verification ${verificationStatus === 'verified' ? 'Approved' : 'Updated'}`,
+    message: `${updateData.verifiedByName} marked your faculty profile status as "${verificationStatus.replace('_', ' ')}".`,
+    actionPath: '/academician/profile',
+  });
+  return idx >= 0 ? list[idx] : { uid, ...updateData };
+}
+
+// -------------------------------------------------------------
+// PHASE 8 & 9: INDUSTRY PROGRAMS & FACULTY APPLICATIONS
+// -------------------------------------------------------------
+
+export async function getIndustryPrograms({ audience = '', recruiterId = '' } = {}) {
+  let list = [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = recruiterId
+        ? query(collection(db, 'industryPrograms'), where('recruiterId', '==', recruiterId))
+        : collection(db, 'industryPrograms');
+      const snap = await getDocs(q);
+      list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getIndustryPrograms error:', e);
+      }
+      list = [];
+    }
+  } else {
+    list = getLocalStore(LS_KEYS.INDUSTRY_PROGRAMS, MOCK_INDUSTRY_PROGRAMS);
+    if (recruiterId) {
+      list = list.filter((p) => p.recruiterId === recruiterId);
+    }
+  }
+
+  if (audience) {
+    list = list.filter((p) => p.audience === audience);
+  }
+  return [...list].sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+}
+
+export async function createIndustryProgram(data) {
+  assertRecruiterOwnership(data?.recruiterId);
+
+  const cleanTitle = String(data?.title || '').trim();
+  const cleanDescription = String(data?.description || '').trim();
+  const audience = data?.audience === 'academician' ? 'academician' : 'student';
+  if (!cleanTitle) throw new Error('Program title is required.');
+  if (!cleanDescription) throw new Error('Program syllabus / overview is required.');
+  if (data?.externalUrl && !isValidSafeUrl(data.externalUrl)) {
+    throw new Error('Program link must start with http:// or https://.');
+  }
+
+  const now = new Date().toISOString();
+  const payload = {
+    recruiterId: data.recruiterId,
+    companyName: String(data.companyName || 'Industry Partner').trim(),
+    audience,
+    category: String(data.category || (audience === 'academician' ? 'Faculty Development Program (FDP)' : 'Training Program')).trim(),
+    title: cleanTitle,
+    duration: String(data.duration || '4 Weeks').trim(),
+    mode: String(data.mode || 'Remote Live').trim(),
+    skillsCovered: Array.isArray(data.skillsCovered) ? data.skillsCovered.filter(Boolean) : [],
+    description: cleanDescription,
+    externalUrl: sanitizeSafeUrl(data.externalUrl || ''),
+    certificateIncluded: Boolean(data.certificateIncluded ?? true),
+    seats: Math.max(1, Number(data.seats || 50) || 50),
+    status: 'active',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    const docRef = await addDoc(collection(db, 'industryPrograms'), payload);
+    return { id: docRef.id, ...payload };
+  }
+
+  const list = getLocalStore(LS_KEYS.INDUSTRY_PROGRAMS, MOCK_INDUSTRY_PROGRAMS);
+  const saved = { id: `ind_prog_${Date.now()}`, ...payload };
+  list.unshift(saved);
+  setLocalStore(LS_KEYS.INDUSTRY_PROGRAMS, list);
+  return saved;
+}
+
+export async function deleteIndustryProgram(programId, recruiterId) {
+  assertRecruiterOwnership(recruiterId);
+  if (isFirebaseConfigured && db) {
+    const refDoc = doc(db, 'industryPrograms', programId);
+    const snap = await getDoc(refDoc);
+    if (snap.exists() && snap.data()?.recruiterId !== recruiterId) {
+      const err = new Error('Unauthorized: You can only remove your own programs.');
+      err.code = 'permission-denied';
+      throw err;
+    }
+    await deleteDoc(refDoc);
+    return true;
+  }
+
+  const list = getLocalStore(LS_KEYS.INDUSTRY_PROGRAMS, MOCK_INDUSTRY_PROGRAMS);
+  const target = list.find((p) => p.id === programId);
+  if (target && target.recruiterId !== recruiterId) {
+    const err = new Error('Unauthorized: You can only remove your own programs.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  setLocalStore(
+    LS_KEYS.INDUSTRY_PROGRAMS,
+    list.filter((p) => p.id !== programId)
+  );
+  return true;
+}
+
+export async function applyToIndustryProgram({
+  program,
+  academicianId,
+  applicantName,
+  department = '',
+  institutionName = '',
+  researchFocus = '',
+  statement = '',
+}) {
+  if (!academicianId || !program?.id) {
+    throw new Error('Academician identity and valid program selection are required.');
+  }
+  if (isFirebaseConfigured && (!auth?.currentUser || auth.currentUser.uid !== academicianId)) {
+    const err = new Error('Unauthorized: Authenticated faculty mismatch.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  const cleanStatement = String(statement || '').trim();
+  if (!cleanStatement) {
+    throw new Error('Please enter a brief motivation / collaboration statement.');
+  }
+
+  const appId = `${academicianId}_${program.id}`;
+  const now = new Date().toISOString();
+  const payload = {
+    id: appId,
+    programId: program.id,
+    programTitle: program.title,
+    programCategory: program.category || 'Faculty Program',
+    companyName: program.companyName || 'Industry Partner',
+    recruiterId: program.recruiterId || '',
+    academicianId,
+    applicantName: String(applicantName || 'Faculty Member').trim(),
+    department: String(department || '').trim(),
+    institutionName: String(institutionName || '').trim(),
+    researchFocus: String(researchFocus || '').trim(),
+    statement: cleanStatement,
+    status: 'applied',
+    mentorFeedback: '',
+    certificateId: '',
+    appliedAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured && db) {
+    const refDoc = doc(db, 'facultyApplications', appId);
+    const existing = await getDoc(refDoc);
+    if (existing.exists()) {
+      throw new Error('You have already applied or enrolled in this program.');
+    }
+    await setDoc(refDoc, payload);
+    if (payload.recruiterId) {
+      await tryNotifyUser({
+        recipientId: payload.recruiterId,
+        senderId: academicianId,
+        type: NOTIFICATION_TYPES.APPLICATION,
+        title: `New Faculty Application: ${program.title}`,
+        message: `${payload.applicantName} (${payload.institutionName || 'Academic Partner'}) applied for ${program.category}.`,
+        actionPath: '/recruiter/programs',
+      });
+    }
+    return payload;
+  }
+
+  const list = getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS);
+  if (list.some((a) => a.academicianId === academicianId && a.programId === program.id)) {
+    throw new Error('You have already applied or enrolled in this program.');
+  }
+  list.unshift(payload);
+  setLocalStore(LS_KEYS.FACULTY_APPLICATIONS, list);
+  if (payload.recruiterId) {
+    await tryNotifyUser({
+      recipientId: payload.recruiterId,
+      senderId: academicianId,
+      type: NOTIFICATION_TYPES.APPLICATION,
+      title: `New Faculty Application: ${program.title}`,
+      message: `${payload.applicantName} (${payload.institutionName || 'Academic Partner'}) applied for ${program.category}.`,
+      actionPath: '/recruiter/programs',
+    });
+  }
+  return payload;
+}
+
+export async function getFacultyApplicationsByAcademician(academicianId) {
+  if (!academicianId) return [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'facultyApplications'), where('academicianId', '==', academicianId));
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.appliedAt || 0) - new Date(a.appliedAt || 0));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getFacultyApplicationsByAcademician error:', e);
+      }
+      return [];
+    }
+  }
+  return getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS)
+    .filter((a) => a.academicianId === academicianId)
+    .sort((a, b) => new Date(b.appliedAt || 0) - new Date(a.appliedAt || 0));
+}
+
+export async function getFacultyApplicationsByRecruiter(recruiterId) {
+  if (!recruiterId) return [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'facultyApplications'), where('recruiterId', '==', recruiterId));
+      const snap = await getDocs(q);
+      return snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.appliedAt || 0) - new Date(a.appliedAt || 0));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getFacultyApplicationsByRecruiter error:', e);
+      }
+      return [];
+    }
+  }
+  return getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS)
+    .filter((a) => a.recruiterId === recruiterId)
+    .sort((a, b) => new Date(b.appliedAt || 0) - new Date(a.appliedAt || 0));
+}
+
+export async function getAllFacultyApplications() {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'facultyApplications'));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getAllFacultyApplications error:', e);
+      }
+      return [];
+    }
+  }
+  return getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS);
+}
+
+export async function updateFacultyApplicationStatus(
+  appId,
+  recruiterId,
+  { status, mentorFeedback = '' }
+) {
+  assertRecruiterOwnership(recruiterId);
+  if (!['applied', 'shortlisted', 'accepted', 'completed', 'declined'].includes(status)) {
+    throw new Error('Invalid faculty application stage.');
+  }
+
+  const now = new Date().toISOString();
+  const suffix = String(appId || 'FDP').replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase();
+  const issuedCertificateId =
+    status === 'completed' ? `CERT-FDP-${new Date().getFullYear()}-${suffix}` : '';
+
+  if (isFirebaseConfigured && db) {
+    const refDoc = doc(db, 'facultyApplications', appId);
+    const snap = await getDoc(refDoc);
+    if (!snap.exists()) throw new Error('Faculty application record not found.');
+    const existing = snap.data();
+    if (existing.recruiterId !== recruiterId) {
+      const err = new Error('Unauthorized: You can only review applications to your own programs.');
+      err.code = 'permission-denied';
+      throw err;
+    }
+    const updateData = {
+      status,
+      mentorFeedback: String(mentorFeedback || '').trim(),
+      certificateId: existing.certificateId || issuedCertificateId,
+      updatedAt: now,
+    };
+    await updateDoc(refDoc, updateData);
+    await tryNotifyUser({
+      recipientId: existing.academicianId,
+      senderId: recruiterId,
+      type: status === 'completed' ? NOTIFICATION_TYPES.LIFECYCLE : NOTIFICATION_TYPES.APPLICATION,
+      title:
+        status === 'completed'
+          ? `FDP Credential Issued: ${updateData.certificateId}`
+          : `Faculty Application: ${FACULTY_APPLICATION_STATUS_LABELS[status] || status}`,
+      message: updateData.mentorFeedback || `${existing.programTitle} stage updated to ${FACULTY_APPLICATION_STATUS_LABELS[status] || status}.`,
+      actionPath: status === 'completed' ? `/verify?id=${encodeURIComponent(updateData.certificateId)}` : '/academician/applications',
+    });
+    return { id: appId, ...existing, ...updateData };
+  }
+
+  const list = getLocalStore(LS_KEYS.FACULTY_APPLICATIONS, MOCK_FACULTY_APPLICATIONS);
+  const idx = list.findIndex((a) => a.id === appId);
+  if (idx < 0) throw new Error('Faculty application record not found.');
+  if (list[idx].recruiterId !== recruiterId) {
+    const err = new Error('Unauthorized: You can only review applications to your own programs.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  list[idx] = {
+    ...list[idx],
+    status,
+    mentorFeedback: String(mentorFeedback || '').trim(),
+    certificateId: list[idx].certificateId || issuedCertificateId,
+    updatedAt: now,
+  };
+  setLocalStore(LS_KEYS.FACULTY_APPLICATIONS, list);
+  await tryNotifyUser({
+    recipientId: list[idx].academicianId,
+    senderId: recruiterId,
+    type: status === 'completed' ? NOTIFICATION_TYPES.LIFECYCLE : NOTIFICATION_TYPES.APPLICATION,
+    title:
+      status === 'completed'
+        ? `FDP Credential Issued: ${list[idx].certificateId}`
+        : `Faculty Application: ${FACULTY_APPLICATION_STATUS_LABELS[status] || status}`,
+    message: list[idx].mentorFeedback || `${list[idx].programTitle} stage updated to ${FACULTY_APPLICATION_STATUS_LABELS[status] || status}.`,
+    actionPath: status === 'completed' ? `/verify?id=${encodeURIComponent(list[idx].certificateId)}` : '/academician/applications',
+  });
+  return list[idx];
+}
+
+// -------------------------------------------------------------
+// PHASE 9: CUSTOM INDUSTRY-AUTHORED ASSESSMENTS
+// -------------------------------------------------------------
+
+export async function getIndustryAssessments({ recruiterId = '' } = {}) {
+  let list = [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = recruiterId
+        ? query(collection(db, 'industryAssessments'), where('recruiterId', '==', recruiterId))
+        : collection(db, 'industryAssessments');
+      const snap = await getDocs(q);
+      list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getIndustryAssessments error:', e);
+      }
+      list = [];
+    }
+  } else {
+    list = getLocalStore(LS_KEYS.INDUSTRY_ASSESSMENTS, MOCK_INDUSTRY_ASSESSMENTS);
+    if (recruiterId) {
+      list = list.filter((a) => a.recruiterId === recruiterId);
+    }
+  }
+  return [...list].sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+}
+
+export async function createIndustryAssessment(data) {
+  assertRecruiterOwnership(data?.recruiterId);
+
+  const cleanTitle = String(data?.title || '').trim();
+  const questions = Array.isArray(data?.questions) ? data.questions : [];
+  if (!cleanTitle) throw new Error('Assessment title is required.');
+  if (questions.length === 0) {
+    throw new Error('At least one assessment question with options is required.');
+  }
+
+  const normalizedQuestions = questions.map((q, idx) => ({
+    id: q.id || `ind_q_${Date.now()}_${idx}`,
+    skill: String(q.skill || data.mappedSkills?.[0] || 'Technical Aptitude').trim(),
+    prompt: String(q.prompt || '').trim(),
+    options: (Array.isArray(q.options) ? q.options : []).map((opt) => ({
+      label: String(opt.label || '').trim(),
+      points: Number(opt.points ?? 0),
+    })),
+  }));
+
+  if (normalizedQuestions.some((q) => !q.prompt || q.options.filter((o) => o.label).length < 2)) {
+    throw new Error('Every question must include a prompt and at least 2 answer choices.');
+  }
+
+  const payload = {
+    recruiterId: data.recruiterId,
+    companyName: String(data.companyName || 'Industry Partner').trim(),
+    title: cleanTitle,
+    category: 'Industry Benchmark',
+    targetRole: String(data.targetRole || 'Engineering Intern').trim(),
+    durationMinutes: Math.max(5, Math.min(90, Number(data.durationMinutes || 10) || 10)),
+    description: String(data.description || 'Industry-shared technical skill rubric.').trim(),
+    mappedSkills: Array.isArray(data.mappedSkills) ? data.mappedSkills.filter(Boolean) : [],
+    questions: normalizedQuestions,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured && db) {
+    const docRef = await addDoc(collection(db, 'industryAssessments'), payload);
+    return { id: docRef.id, ...payload };
+  }
+
+  const list = getLocalStore(LS_KEYS.INDUSTRY_ASSESSMENTS, MOCK_INDUSTRY_ASSESSMENTS);
+  const saved = { id: `ind_assess_${Date.now()}`, ...payload };
+  list.unshift(saved);
+  setLocalStore(LS_KEYS.INDUSTRY_ASSESSMENTS, list);
+  return saved;
+}
+
+export async function deleteIndustryAssessment(assessmentId, recruiterId) {
+  assertRecruiterOwnership(recruiterId);
+  if (isFirebaseConfigured && db) {
+    const refDoc = doc(db, 'industryAssessments', assessmentId);
+    const snap = await getDoc(refDoc);
+    if (snap.exists() && snap.data()?.recruiterId !== recruiterId) {
+      const err = new Error('Unauthorized: You can only delete your own assessments.');
+      err.code = 'permission-denied';
+      throw err;
+    }
+    await deleteDoc(refDoc);
+    return true;
+  }
+
+  const list = getLocalStore(LS_KEYS.INDUSTRY_ASSESSMENTS, MOCK_INDUSTRY_ASSESSMENTS);
+  const target = list.find((a) => a.id === assessmentId);
+  if (target && target.recruiterId !== recruiterId) {
+    const err = new Error('Unauthorized: You can only delete your own assessments.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+  setLocalStore(
+    LS_KEYS.INDUSTRY_ASSESSMENTS,
+    list.filter((a) => a.id !== assessmentId)
+  );
+  return true;
+}
+
+// -------------------------------------------------------------
+// PHASE 10 & 11: INSTITUTIONAL CSV ROSTERS & MACRO ANALYTICS READS
+// -------------------------------------------------------------
+
+export async function getInstitutionalRecords(institutionId = '') {
+  let list = [];
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = institutionId
+        ? query(collection(db, 'institutionalRecords'), where('institutionId', '==', institutionId))
+        : collection(db, 'institutionalRecords');
+      const snap = await getDocs(q);
+      list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getInstitutionalRecords error:', e);
+      }
+      return [];
+    }
+  } else {
+    list = getLocalStore(LS_KEYS.INSTITUTIONAL_RECORDS, MOCK_INSTITUTIONAL_RECORDS);
+    if (institutionId) {
+      list = list.filter((r) => r.institutionId === institutionId);
+    }
+  }
+  return [...list].sort(
+    (a, b) => new Date(b.importedAt || 0) - new Date(a.importedAt || 0)
+  );
+}
+
+export async function getInstitutionalRecordByEmail(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+
+  if (isFirebaseConfigured && db) {
+    try {
+      const q = query(collection(db, 'institutionalRecords'), where('email', '==', cleanEmail));
+      const snap = await getDocs(q);
+      if (snap.empty) return null;
+      return { id: snap.docs[0].id, ...snap.docs[0].data() };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const list = getLocalStore(LS_KEYS.INSTITUTIONAL_RECORDS, MOCK_INSTITUTIONAL_RECORDS);
+  return list.find((r) => String(r.email || '').trim().toLowerCase() === cleanEmail) || null;
+}
+
+export async function importInstitutionalRecordsBatch(
+  records = [],
+  { institutionId, institutionName = '', importedBy = '' }
+) {
+  if (!institutionId) {
+    throw new Error('Institution Admin identity is required to import student rosters.');
+  }
+  if (isFirebaseConfigured && (!auth?.currentUser || auth.currentUser.uid !== institutionId)) {
+    const err = new Error('Unauthorized: Only the signed-in Institution Admin can import rosters.');
+    err.code = 'permission-denied';
+    throw err;
+  }
+
+  const validRecords = (Array.isArray(records) ? records : [])
+    .map((r) => ({
+      email: String(r.email || '').trim().toLowerCase(),
+      name: String(r.name || '').trim(),
+      rollNumber: String(r.rollNumber || '').trim(),
+      branch: String(r.branch || 'Computer Science & Engineering').trim(),
+      degree: String(r.degree || 'B.Tech').trim(),
+      graduationYear: String(r.graduationYear || '2026').trim(),
+      cgpa: Number(r.cgpa || 0),
+      activeBacklogs: Math.max(0, Number(r.activeBacklogs || 0) || 0),
+    }))
+    .filter((r) => r.email && r.email.includes('@') && r.name);
+
+  if (validRecords.length === 0) {
+    throw new Error('No valid student rows found. Ensure each row contains a valid email and name.');
+  }
+
+  const now = new Date().toISOString();
+  const savedRecords = [];
+
+  if (isFirebaseConfigured && db) {
+    for (const rec of validRecords) {
+      const safeKey = `${institutionId}_${rec.email.replace(/[^a-z0-9]/g, '_')}`;
+      const payload = {
+        ...rec,
+        id: safeKey,
+        institutionId,
+        institutionName: String(institutionName || '').trim(),
+        importedBy: importedBy || institutionId,
+        verifiedAcademicRecord: true,
+        importedAt: now,
+      };
+      await setDoc(doc(db, 'institutionalRecords', safeKey), payload, { merge: true });
+      savedRecords.push(payload);
+    }
+    return savedRecords;
+  }
+
+  const existing = getLocalStore(LS_KEYS.INSTITUTIONAL_RECORDS, MOCK_INSTITUTIONAL_RECORDS);
+  const byEmail = new Map(existing.map((item) => [`${item.institutionId}_${item.email}`, item]));
+  validRecords.forEach((rec) => {
+    const safeKey = `${institutionId}_${rec.email.replace(/[^a-z0-9]/g, '_')}`;
+    const payload = {
+      ...rec,
+      id: safeKey,
+      institutionId,
+      institutionName: String(institutionName || '').trim(),
+      importedBy: importedBy || institutionId,
+      verifiedAcademicRecord: true,
+      importedAt: now,
+    };
+    byEmail.set(`${institutionId}_${rec.email}`, payload);
+    savedRecords.push(payload);
+  });
+  setLocalStore(LS_KEYS.INSTITUTIONAL_RECORDS, Array.from(byEmail.values()));
+  return savedRecords;
+}
+
+export async function getAllLearningEnrollments() {
+  if (isFirebaseConfigured && db) {
+    try {
+      const snap = await getDocs(collection(db, 'learningEnrollments'));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      if (!isPermissionDeniedError(e)) {
+        console.warn('[Firestore] getAllLearningEnrollments error:', e);
+      }
+      return [];
+    }
+  }
+  return getLocalStore(LS_KEYS.LEARNING_ENROLLMENTS, []);
+}
+
 
 
 

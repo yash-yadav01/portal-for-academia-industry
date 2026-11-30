@@ -6,6 +6,7 @@ import {
   updateStudentProfile,
   saveAssessmentAttempt,
   getStudentAssessmentAttempts,
+  getIndustryAssessments,
 } from '../../services/firestoreService';
 import {
   ASSESSMENT_CATALOG,
@@ -35,6 +36,7 @@ export default function StudentAssessments() {
   const { currentUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [attempts, setAttempts] = useState([]);
+  const [industryAssessments, setIndustryAssessments] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -53,12 +55,14 @@ export default function StudentAssessments() {
       if (!currentUser) return;
       setError('');
       try {
-        const [studentData, attemptHistory] = await Promise.all([
+        const [studentData, attemptHistory, customAssessments] = await Promise.all([
           getStudentProfile(currentUser.uid),
           getStudentAssessmentAttempts(currentUser.uid),
+          getIndustryAssessments(),
         ]);
         setProfile(studentData);
         setAttempts(attemptHistory || []);
+        setIndustryAssessments(customAssessments || []);
       } catch (err) {
         console.error('Failed to load assessments:', err);
         setError('Unable to load skill assessments and history. Please refresh and try again.');
@@ -453,10 +457,22 @@ export default function StudentAssessments() {
   }
 
   // CATALOG + HISTORY VIEW
+  const normalizedCustom = (industryAssessments || [])
+    .filter((a) => a?.id && Array.isArray(a.questions) && a.questions.length > 0)
+    .map((a) => ({
+      ...a,
+      category: a.category || 'Industry Benchmark',
+      industryPartner: a.companyName || a.industryPartner || 'Industry Partner',
+      mappedSkills:
+        Array.isArray(a.mappedSkills) && a.mappedSkills.length > 0
+          ? a.mappedSkills
+          : Array.from(new Set(a.questions.map((q) => q.skill).filter(Boolean))),
+    }));
+  const allAssessments = [...normalizedCustom, ...ASSESSMENT_CATALOG];
   const visibleAssessments =
     selectedCategory === 'All'
-      ? ASSESSMENT_CATALOG
-      : ASSESSMENT_CATALOG.filter((a) => a.category === selectedCategory);
+      ? allAssessments
+      : allAssessments.filter((a) => a.category === selectedCategory);
 
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto' }}>

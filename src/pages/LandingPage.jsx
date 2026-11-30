@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Briefcase,
   Building2,
+  BookOpen,
   CheckCircle,
   ArrowRight,
   Sparkles,
@@ -242,6 +243,13 @@ export default function LandingPage() {
                 style={{ justifyContent: 'flex-start', padding: '10px 14px', borderRadius: '10px' }}
               >
                 <GraduationCap size={18} style={{ color: 'var(--primary)' }} /> Student Portal
+              </button>
+              <button
+                onClick={() => handleRolePortalEntry(ROLES.ACADEMICIAN)}
+                className="btn btn-secondary"
+                style={{ justifyContent: 'flex-start', padding: '10px 14px', borderRadius: '10px' }}
+              >
+                <BookOpen size={18} style={{ color: 'var(--warning)' }} /> Academician / Faculty Portal
               </button>
               <button
                 onClick={() => handleRolePortalEntry(ROLES.RECRUITER)}
@@ -617,7 +625,7 @@ export default function LandingPage() {
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '12px' }}>
                 <button
                   onClick={() => handleRolePortalEntry(ROLES.STUDENT)}
                   className="btn btn-secondary"
@@ -628,7 +636,21 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Student Portal</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill mapping & job applications</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill mapping &amp; applications</div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => handleRolePortalEntry(ROLES.ACADEMICIAN)}
+                  className="btn btn-secondary"
+                  style={{ justifyContent: 'flex-start', padding: '12px 16px', textAlign: 'left', borderRadius: '12px' }}
+                >
+                  <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(245, 158, 11, 0.14)', marginRight: '10px', flexShrink: 0 }}>
+                    <BookOpen size={20} style={{ color: 'var(--warning)' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Academician Portal</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>FDPs, research &amp; faculty tracks</div>
                   </div>
                 </button>
 
@@ -641,8 +663,8 @@ export default function LandingPage() {
                     <Briefcase size={20} style={{ color: 'var(--purple)' }} />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Recruiter / Industry Portal</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Post jobs & match candidates</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Recruiter / Industry</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Jobs, programs &amp; analytics</div>
                   </div>
                 </button>
 
@@ -655,8 +677,8 @@ export default function LandingPage() {
                     <Building2 size={20} style={{ color: 'var(--success)' }} />
                   </div>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Institute Admin Portal</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill gap matrix & placement stats</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>Institute Admin</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Skill gaps &amp; macro analytics</div>
                   </div>
                 </button>
               </div>
@@ -705,14 +727,14 @@ export default function LandingPage() {
                 ARCHITECTURE & CAPABILITIES
               </div>
               <h2 style={{ fontSize: '2.2rem', marginBottom: '14px', color: 'var(--text-main)' }}>
-                Three Pillars of the SIH26044 Platform
+                Four Pillars of the SIH26044 Platform
               </h2>
               <p style={{ color: 'var(--text-muted)', maxWidth: '640px', margin: '0 auto', fontSize: '0.95rem' }}>
-                Built to eliminate the misalignment between academic curricula and evolving industrial requirements.
+                Built to eliminate the misalignment between academic curricula, faculty research, and evolving industrial requirements.
               </p>
             </div>
 
-            <div className="grid-3">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
               {/* Student Pillar */}
               <TiltCard maxTilt={8} scale={1.02} glare={true} style={{ height: '100%' }}>
                 <div className="card" style={{ height: '100%', borderTop: '3px solid var(--primary)' }}>
@@ -737,13 +759,48 @@ export default function LandingPage() {
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Skill Assessments & Verified Portfolio
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Skill Assessments &amp; Verified Portfolio
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Role Match & Career Guidance
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Role Match &amp; Career Guidance
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Milestone Logs & Verifiable Certificates
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Milestone Logs &amp; Verifiable Certificates
+                    </li>
+                  </ul>
+                </div>
+              </TiltCard>
+
+              {/* Academician Pillar */}
+              <TiltCard maxTilt={8} scale={1.02} glare={true} style={{ height: '100%' }}>
+                <div className="card" style={{ height: '100%', borderTop: '3px solid var(--warning)' }}>
+                  <div style={{
+                    width: '50px',
+                    height: '50px',
+                    borderRadius: '12px',
+                    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--warning)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '20px'
+                  }}>
+                    <BookOpen size={26} />
+                  </div>
+                  <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Academicians</h3>
+                  <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
+                    Explore faculty internships, AICTE-aligned FDPs, industrial training residencies, consultancy briefs, and co-funded research collaborations.
+                  </p>
+                  <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Faculty Internships &amp; FDPs
+                    </li>
+                    <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Joint Research &amp; Consultancy
+                    </li>
+                    <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Verified FDP Completion Registry
                     </li>
                   </ul>
                 </div>
@@ -767,19 +824,19 @@ export default function LandingPage() {
                   }}>
                     <Briefcase size={26} />
                   </div>
-                  <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Industry & Recruiters</h3>
+                  <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Industry &amp; Recruiters</h3>
                   <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Publish internships, apprenticeships, and live projects with eligibility rules, review weekly intern milestones, issue signed credentials, and launch campus MoUs.
+                    Publish internships, training tracks, custom assessments, and faculty programs while tracking candidate funnels and skill-demand analytics.
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Candidate Match & Eligibility
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weighted Candidate Match &amp; Assessments
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Weekly Milestone Review & Sign-Off
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Training Programs, Workshops &amp; FDPs
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Campus Hackathons, MoUs & Guest Talks
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Hiring Funnel &amp; Skill Analytics
                     </li>
                   </ul>
                 </div>
@@ -805,17 +862,17 @@ export default function LandingPage() {
                   </div>
                   <h3 style={{ fontSize: '1.3rem', marginBottom: '10px', color: 'var(--text-main)' }}>For Academic Institutions</h3>
                   <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
-                    Verify student portfolios, track curriculum skill gaps against market demand, govern industry collaborations, and export NAAC/NIRF placement readiness reports.
+                    Verify student and faculty credentials, bulk-import CSV rosters, govern industry collaborations, and analyze macro ecosystem &amp; policymaker KPIs.
                   </p>
                   <ul style={{ listStyle: 'none', fontSize: '0.84rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Curriculum Skill Gap & NAAC/NIRF Exports
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Curriculum Skill Gap &amp; Macro Analytics
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Portfolio Verification & Credential Audit
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> CSV Roster Import &amp; Faculty Verification
                     </li>
                     <li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Industry MoU & Collaboration Governance
+                      <CheckCircle size={16} style={{ color: 'var(--success)' }} /> Industry MoU &amp; Collaboration Governance
                     </li>
                   </ul>
                 </div>
