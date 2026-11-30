@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core authenticated user account and canonical RBAC role record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "format": "email", "description": "Normalized lowercase email" },
+        "photoURL": { "type": "string", "description": "Profile avatar URL" },
+        "role": { "type": "string", "enum": ["student", "recruiter", "institution_admin"], "description": "Immutable canonical user role" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "AuthorizedAdmin": {
+      "title": "AuthorizedAdmin",
+      "description": "Pre-approved Institute Admin email allowlist record.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "authorizationCode": { "type": "string" }
+      },
+      "required": ["active"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Student academic profile, skills, projects, and achievements.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "collegeName": { "type": "string" },
+        "university": { "type": "string" },
+        "degree": { "type": "string" },
+        "branch": { "type": "string" },
+        "graduationYear": { "type": "string" },
+        "cgpa": { "type": "number" },
+        "activeBacklogs": { "type": "number" },
+        "location": { "type": "string" },
+        "skills": { "type": "array" },
+        "projects": { "type": "array" },
+        "achievements": { "type": "array" },
+        "resumeURL": { "type": "string" },
+        "about": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "RecruiterProfile": {
+      "title": "RecruiterProfile",
+      "description": "Industry recruiter and company profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "companyName": { "type": "string" },
+        "industry": { "type": "string" },
+        "description": { "type": "string" },
+        "website": { "type": "string" },
+        "location": { "type": "string" },
+        "logoURL": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "InstitutionProfile": {
+      "title": "InstitutionProfile",
+      "description": "Academic institution profile, placement cell contacts, and accreditation metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "institutionName": { "type": "string" },
+        "university": { "type": "string" },
+        "location": { "type": "string" },
+        "website": { "type": "string" },
+        "naacGrade": { "type": "string" },
+        "nirfRank": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "Opportunity": {
+      "title": "Opportunity",
+      "description": "Industry internship, apprenticeship, live project, or placement job posting.",
+      "type": "object",
+      "properties": {
+        "recruiterId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["Internship", "Apprenticeship", "Live Project", "Job"] },
+        "description": { "type": "string" },
+        "requiredSkills": { "type": "array" },
+        "preferredSkills": { "type": "array" },
+        "eligibility": { "type": "object" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recruiterId", "title", "type"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Student application and completion record for an opportunity.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "opportunityId": { "type": "string" },
+        "recruiterId": { "type": "string" },
+        "status": { "type": "string", "enum": ["applied", "under_review", "shortlisted", "interview", "selected", "rejected"] },
+        "matchPercentage": { "type": "number" },
+        "completionRecord": { "type": "object" },
+        "appliedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "opportunityId", "recruiterId", "status"]
+    },
+    "SavedOpportunity": {
+      "title": "SavedOpportunity",
+      "description": "Student bookmark for a posted opportunity.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "opportunityId": { "type": "string" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "opportunityId"]
+    },
+    "AssessmentAttempt": {
+      "title": "AssessmentAttempt",
+      "description": "Completed skill assessment rubric attempt and generated skill tiers.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "assessmentId": { "type": "string" },
+        "score": { "type": "number" },
+        "readinessTier": { "type": "string" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "assessmentId", "score"]
+    },
+    "PortfolioDocument": {
+      "title": "PortfolioDocument",
+      "description": "Uploaded resume, certificate, internship report, or academic transcript.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "type": { "type": "string", "enum": ["resume", "certificate", "internship_report", "academic_record"] },
+        "title": { "type": "string" },
+        "downloadURL": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "needs_revision"] },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "type", "verificationStatus"]
+    },
+    "LearningEnrollment": {
+      "title": "LearningEnrollment",
+      "description": "Student enrollment and progress in a career-aligned learning program.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "programId": { "type": "string" },
+        "status": { "type": "string", "enum": ["enrolled", "in_progress", "completed"] },
+        "progressPercent": { "type": "number" }
+      },
+      "required": ["studentId", "programId", "status", "progressPercent"]
+    },
+    "InternshipLog": {
+      "title": "InternshipLog",
+      "description": "Weekly internship, apprenticeship, or live-project milestone log and mentor review.",
+      "type": "object",
+      "properties": {
+        "applicationId": { "type": "string" },
+        "opportunityId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "recruiterId": { "type": "string" },
+        "weekNumber": { "type": "number" },
+        "milestoneTitle": { "type": "string" },
+        "hoursLogged": { "type": "number" },
+        "status": { "type": "string", "enum": ["submitted", "approved", "revision_requested"] }
+      },
+      "required": ["applicationId", "studentId", "recruiterId", "status", "hoursLogged"]
+    },
+    "Collaboration": {
+      "title": "Collaboration",
+      "description": "Academia–Industry partnership, MoU, workshop, hackathon, or curriculum intervention.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string", "enum": ["proposed", "active", "scheduled", "completed"] },
+        "createdBy": { "type": "string" },
+        "recruiterId": { "type": "string" }
+      },
+      "required": ["title", "type", "status", "createdBy"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Cross-role inbox notification record.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "type", "title", "message", "read"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Authenticated user account and role mapping." },
+    "/authorizedAdmins/{adminEmail}": { "schema": "AuthorizedAdmin", "description": "Institute Admin email allowlist." },
+    "/students/{userId}": { "schema": "StudentProfile", "description": "Student competency and portfolio profiles." },
+    "/recruiters/{userId}": { "schema": "RecruiterProfile", "description": "Industry partner profiles." },
+    "/institutions/{userId}": { "schema": "InstitutionProfile", "description": "Academic institution profiles." },
+    "/opportunities/{oppId}": { "schema": "Opportunity", "description": "Internships, jobs, apprenticeships, and live projects." },
+    "/applications/{appId}": { "schema": "Application", "description": "Student applications and verified completion records." },
+    "/savedOpportunities/{saveId}": { "schema": "SavedOpportunity", "description": "Bookmarked opportunities per student." },
+    "/assessmentAttempts/{attemptId}": { "schema": "AssessmentAttempt", "description": "Completed skill assessment rubric attempts." },
+    "/portfolioDocuments/{docId}": { "schema": "PortfolioDocument", "description": "Uploaded digital portfolio documents." },
+    "/learningEnrollments/{enrollmentId}": { "schema": "LearningEnrollment", "description": "Student enrollments in learning programs." },
+    "/internshipLogs/{logId}": { "schema": "InternshipLog", "description": "Weekly internship progress milestones." },
+    "/collaborations/{collabId}": { "schema": "Collaboration", "description": "Academia–Industry partnerships and MoUs." },
+    "/notifications/{notifId}": { "schema": "Notification", "description": "Cross-role activity notifications." }
+  }
+}

@@ -86,7 +86,15 @@ export function AuthProvider({ children }) {
       if (error?.code === 'auth/unauthorized-role') {
         throw error;
       }
-      console.error('[AuthContext] Error syncing profile:', error);
+      const msg = String(error?.message || '').toLowerCase();
+      if (error?.code === 'unavailable' || msg.includes('offline')) {
+        console.warn('[AuthContext] Firestore temporarily offline during profile sync:', error?.message);
+        setAuthError(
+          'Unable to reach Firestore right now. Please verify your internet connection and refresh the page.'
+        );
+      } else {
+        console.error('[AuthContext] Error syncing profile:', error);
+      }
       setCurrentUser(rawUser);
       setUserRole(null);
       setNeedsRoleSelection(false);

@@ -25,13 +25,22 @@ service cloud.firestore {
         && getUserData().role == role;
     }
 
+    // Helper: verify verified bootstrapped project owner admin email
+    function isBootstrappedAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'yashy8276@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     // Helper: verify Institute Admin authorization against server-managed allowlist
     // Only pre-approved official emails in /authorizedAdmins/{lowercaseEmail} with active == true
-    // (and matching authorizationCode if defined on the allowlist document) can claim institution_admin.
+    // (or verified bootstrapped owner admin) can claim institution_admin.
     function isAuthorizedInstitutionAdmin() {
       let email = request.auth.token.email != null ? request.auth.token.email.lower() : '';
       let adminDocPath = /databases/$(database)/documents/authorizedAdmins/$(email);
-      return email != ''
+      return isBootstrappedAdmin() || (
+        email != ''
         && exists(adminDocPath)
         && get(adminDocPath).data.active == true
         && (
@@ -42,7 +51,8 @@ service cloud.firestore {
             'adminAuthCode' in request.resource.data
             && request.resource.data.adminAuthCode == get(adminDocPath).data.authorizationCode
           )
-        );
+        )
+      );
     }
 
     // 0. Authorized Institute Admins Allowlist (managed exclusively via Firebase Console / Admin SDK)

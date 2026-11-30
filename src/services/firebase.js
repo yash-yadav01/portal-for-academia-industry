@@ -1,20 +1,31 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  getFirestore,
+  memoryLocalCache,
+  doc,
+  getDocFromServer,
+} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
 
 /**
- * Firebase Configuration loaded from Vite Environment variables.
- * Replace placeholders in .env with your actual Firebase project settings.
+ * Firebase Configuration loaded from Vite Environment variables (`.env`)
+ * with automatic fallback to provisioned `firebase-applet-config.json`.
  */
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig?.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig?.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig?.projectId || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig?.storageBucket || '',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseAppletConfig?.messagingSenderId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseAppletConfig?.appId || '',
 };
+
+const firestoreDatabaseId =
+  import.meta.env.VITE_FIREBASE_DATABASE_ID || firebaseAppletConfig?.firestoreDatabaseId || '';
 
 // Check whether valid Firebase credentials have been supplied
 export const isFirebaseConfigured = Boolean(
@@ -36,6 +47,29 @@ let db = null;
 let storage = null;
 let googleProvider = null;
 
+export async function testConnection(retryOnce = true) {
+  if (!isFirebaseConfigured || !db) return { connected: false, reason: 'not-configured' };
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return { connected: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const isOffline =
+      message.includes('the client is offline') ||
+      error?.code === 'unavailable';
+    if (isOffline) {
+      if (retryOnce) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return testConnection(false);
+      }
+      console.warn('[Firebase] Firestore connection check reported offline:', message);
+      return { connected: false, reason: 'offline', error: message };
+    }
+    // Permission-denied / not-found confirms live server round-trip succeeded
+    return { connected: true };
+  }
+}
+
 if (isFirebaseConfigured) {
   try {
     app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
@@ -45,7 +79,21 @@ if (isFirebaseConfigured) {
         console.warn('[Firebase] Unable to enforce local auth persistence:', persistenceErr);
       });
     }
-    db = getFirestore(app);
+
+    // Use long-polling + memory cache to prevent WebChannel/IndexedDB "client is offline" errors in embedded iframes
+    try {
+      db = initializeFirestore(
+        app,
+        {
+          experimentalForceLongPolling: true,
+          localCache: memoryLocalCache(),
+        },
+        firestoreDatabaseId || undefined
+      );
+    } catch {
+      db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
+    }
+
     if (isStorageConfigured) {
       storage = getStorage(app);
       // Bound SDK retry loops so network/CORS/rules failures surface in ~15s instead of hanging 10 minutes at 0%
@@ -54,12 +102,15 @@ if (isFirebaseConfigured) {
     }
     googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
+    if (typeof window !== 'undefined') {
+      testConnection();
+    }
     console.info('[Firebase] Connected to Firebase Cloud Services.');
   } catch (error) {
     console.warn('[Firebase] Initialization error, activating local mock store fallback:', error);
   }
 } else {
-  console.info('[Firebase] No Firebase config detected in .env. Running in Autonomous / Mock Fallback Mode.');
+  console.info('[Firebase] No Firebase config detected. Running in Autonomous / Mock Fallback Mode.');
 }
 
 export { app, auth, db, storage, googleProvider };
