@@ -9,7 +9,7 @@ import {
   signOut as firebaseSignOut,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { auth, googleProvider, isFirebaseConfigured } from './firebase';
+import { app, auth, googleProvider, isFirebaseConfigured } from './firebase';
 
 export function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -43,8 +43,12 @@ export function getReadableAuthError(error) {
       return 'Google sign-in popup was closed before completing authentication.';
     case 'auth/popup-blocked':
       return 'Sign-in popup was blocked by your browser. Please allow popups for this site.';
-    case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled in Firebase Console. Enable it under Authentication > Sign-in method.';
+    case 'auth/operation-not-allowed': {
+      const activeProjectId = app?.options?.projectId;
+      return activeProjectId
+        ? `Email/Password sign-in is disabled on Firebase project "${activeProjectId}". Open Firebase Console for project "${activeProjectId}" → Authentication → Sign-in method, enable Email/Password and click Save—or click "Continue with Google Workspace" above.`
+        : 'Email/Password sign-in is not enabled in Firebase Console. Enable it under Authentication > Sign-in method, or use "Continue with Google Workspace" above.';
+    }
     case 'auth/unauthorized-admin':
     case 'auth/admin-rules-denied':
     case 'auth/admin-verification-unavailable':

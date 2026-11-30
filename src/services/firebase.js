@@ -8,11 +8,15 @@ import {
   getDocFromServer,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
+
+// Optional local config load so .env-only GitHub clones still build cleanly when firebase-applet-config.json is gitignored
+const appletConfigModules = import.meta.glob('../../firebase-applet-config.json', { eager: true });
+const rawAppletConfig = appletConfigModules['../../firebase-applet-config.json'];
+const firebaseAppletConfig = rawAppletConfig?.default || rawAppletConfig || {};
 
 /**
  * Firebase Configuration loaded from Vite Environment variables (`.env`)
- * with automatic fallback to provisioned `firebase-applet-config.json`.
+ * with automatic fallback to local `firebase-applet-config.json` when present.
  */
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseAppletConfig?.apiKey || '',

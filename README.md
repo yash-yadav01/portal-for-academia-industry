@@ -78,22 +78,26 @@ cp .env.example .env
 ```
 Fill in the credentials from Firebase Console (Project Settings > General > Your Apps > Web App):
 ```env
-VITE_FIREBASE_API_KEY=AIzaSy...
-VITE_FIREBASE_AUTH_DOMAIN=sih26044-portal.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=sih26044-portal
-VITE_FIREBASE_STORAGE_BUCKET=sih26044-portal.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=1234567890
-VITE_FIREBASE_APP_ID=1:1234567890:web:...
+VITE_FIREBASE_API_KEY=<your-firebase-web-api-key>
+VITE_FIREBASE_AUTH_DOMAIN=<your-project-id>.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=<your-project-id>
+VITE_FIREBASE_STORAGE_BUCKET=<your-project-id>.firebasestorage.app
+VITE_FIREBASE_MESSAGING_SENDER_ID=<your-sender-id>
+VITE_FIREBASE_APP_ID=<your-web-app-id>
+VITE_FIREBASE_DATABASE_ID=<your-firestore-database-id-or-empty>
 ```
 
-> **Note on Autonomous Evaluation:** If `.env` is omitted or contains placeholder values, the application automatically runs in **Autonomous Demo Fallback Mode** with complete mock persistence. You can immediately test all workflows without waiting for cloud setup!
+> **Security & GitHub Secret Protection:**
+> - `.env` and `firebase-applet-config.json` are excluded in `.gitignore`—never commit them to GitHub.
+> - In **Google Cloud Console → APIs & Services → Credentials**, restrict your Firebase Browser API key by **Website (HTTP referrers)** (your hosting/localhost URLs) and **API restrictions** (Identity Toolkit, Token Service, Firestore, Firebase Installations, Cloud Storage only).
+> - If a key was ever pushed in a prior commit, rotate/regenerate the key in Google Cloud Console, untrack/scrub it from Git history, and enable **GitHub Secret Scanning & Push Protection**.
 
 ### Step 7: Run Locally
 Start the development server:
 ```bash
 npm run dev
 ```
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 

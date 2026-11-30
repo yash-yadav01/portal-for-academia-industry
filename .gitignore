@@ -14,6 +14,10 @@
 *.env.*
 
 # --- Firebase & Cloud Secret Keys ---
+firebase-applet-config.json
+firebase-applet-config*.json
+google-services.json
+GoogleService-Info.plist
 *.pem
 *.key
 *.cert
