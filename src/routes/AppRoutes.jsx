@@ -10,6 +10,7 @@ import DashboardLayout from '../components/DashboardLayout';
 // Public Pages
 import LandingPage from '../pages/LandingPage';
 import LoginPage from '../pages/LoginPage';
+import ResetPasswordPage from '../pages/ResetPasswordPage';
 
 // Student Pages
 import StudentDashboard from '../pages/student/StudentDashboard';
@@ -48,6 +49,8 @@ export default function AppRoutes() {
       {/* Public Routes */}
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/auth/action" element={<ResetPasswordPage />} />
 
       {/* STUDENT ROUTES */}
       <Route

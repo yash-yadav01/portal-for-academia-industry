@@ -116,7 +116,6 @@ export function AuthProvider({ children }) {
 
   // Google Login (existing OAuth popup preserved)
   const loginWithGoogle = async () => {
-    setLoading(true);
     setAuthError('');
     setRoleNotice('');
     authActionInProgressRef.current = true;
@@ -133,9 +132,6 @@ export function AuthProvider({ children }) {
         throwOnInvalidRole: true,
       });
       return synced || normalized;
-    } catch (error) {
-      setLoading(false);
-      throw error;
     } finally {
       authActionInProgressRef.current = false;
     }
@@ -143,13 +139,29 @@ export function AuthProvider({ children }) {
 
   // Real Email & Password Login — authenticates credentials and routes to trusted normalized role
   const loginWithEmail = async ({ email, password, expectedRole }) => {
-    setLoading(true);
     setAuthError('');
     setRoleNotice('');
     authActionInProgressRef.current = true;
     try {
       const user = await loginWithEmailPassword({ email, password });
-      const profile = await getUserProfile(user.uid);
+
+      let profile;
+      try {
+        profile = await getUserProfile(user.uid);
+      } catch (profileErr) {
+        await logOutUser();
+        setCurrentUser(null);
+        setUserRole(null);
+        setNeedsRoleSelection(false);
+        if (profileErr?.code === 'permission-denied') {
+          throw profileErr;
+        }
+        const dbErr = new Error(
+          'Your credentials were verified, but your account profile could not be loaded from Firestore. Please check your connection and try again.'
+        );
+        dbErr.code = 'auth/profile-fetch-failed';
+        throw dbErr;
+      }
 
       if (!profile || (!profile.role && !profile.rawRole)) {
         setCurrentUser(user);
@@ -195,7 +207,6 @@ export function AuthProvider({ children }) {
       };
     } finally {
       authActionInProgressRef.current = false;
-      setLoading(false);
     }
   };
 
@@ -206,7 +217,6 @@ export function AuthProvider({ children }) {
       throw new Error('Invalid role selected for registration.');
     }
 
-    setLoading(true);
     setAuthError('');
     setRoleNotice('');
     authActionInProgressRef.current = true;
@@ -300,7 +310,6 @@ export function AuthProvider({ children }) {
       throw error;
     } finally {
       authActionInProgressRef.current = false;
-      setLoading(false);
     }
   };
 
@@ -312,7 +321,6 @@ export function AuthProvider({ children }) {
       throw new Error('Invalid role selected.');
     }
 
-    setLoading(true);
     setAuthError('');
     try {
       const existingProfile = await getUserProfile(currentUser.uid);
@@ -390,8 +398,6 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error('[AuthContext] Failed to assign role:', error);
       throw error;
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -411,7 +417,7 @@ export function AuthProvider({ children }) {
   };
 
   const sendPasswordReset = async (email) => {
-    await resetPasswordWithEmail(email);
+    return await resetPasswordWithEmail(email);
   };
 
   const value = {

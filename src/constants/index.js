@@ -13,10 +13,13 @@ export const ROLE_LABELS = {
 const ROLE_ALIASES = {
   [ROLES.STUDENT]: ROLES.STUDENT,
   [ROLES.RECRUITER]: ROLES.RECRUITER,
+  'recruiter / industry': ROLES.RECRUITER,
   [ROLES.INSTITUTION_ADMIN]: ROLES.INSTITUTION_ADMIN,
   institute_admin: ROLES.INSTITUTION_ADMIN,
   'institute admin': ROLES.INSTITUTION_ADMIN,
   'institution admin': ROLES.INSTITUTION_ADMIN,
+  'institute-admin': ROLES.INSTITUTION_ADMIN,
+  'institution-admin': ROLES.INSTITUTION_ADMIN,
 };
 
 /**

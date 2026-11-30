@@ -4,6 +4,8 @@ import {
   signInWithEmailAndPassword,
   fetchSignInMethodsForEmail,
   sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   updateProfile,
   deleteUser,
   signOut as firebaseSignOut,
@@ -22,23 +24,38 @@ export function getReadableAuthError(error) {
   if (!error) return 'An unexpected authentication error occurred.';
 
   const code = error.code || '';
+  const msg = String(error.message || '').toLowerCase();
+
   switch (code) {
     case 'auth/google-account-exists':
       return error.message || 'This email is linked to Google Sign-In and has no password set. Click "Continue with Google Workspace" above to sign in.';
     case 'auth/email-already-in-use':
       return 'This email address is already registered. Please sign in instead—or use "Continue with Google Workspace" if you previously signed in with Google.';
     case 'auth/invalid-email':
-      return 'Invalid email address format. Please check and try again.';
+    case 'auth/missing-email':
+      return 'Please enter a valid email address and try again.';
     case 'auth/weak-password':
       return 'Password is too weak. Please use at least 6 characters.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Please contact your institution administrator or support.';
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
       return 'Incorrect email or password. Please verify your credentials, use "Forgot password?" to reset it, or click "Continue with Google Workspace" if this email uses Google Sign-In.';
+    case 'auth/expired-action-code':
+      return 'This password reset link has expired. Please request a new password reset link.';
+    case 'auth/invalid-action-code':
+      return 'This password reset link is invalid or has already been used. Please request a new password reset link.';
+    case 'auth/user-token-expired':
+      return 'Your authentication session has expired. Please sign in again.';
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/invalid-continue-uri':
+    case 'auth/missing-continue-uri':
+      return 'This app domain is not yet allowlisted in Firebase Console → Authentication → Settings → Authorized domains.';
     case 'auth/too-many-requests':
-      return 'Too many failed sign-in attempts. Please wait a few minutes and try again.';
+      return 'Too many attempts detected. Please wait a few minutes and try again.';
     case 'auth/network-request-failed':
-      return 'Network error while connecting to Firebase. Please check your internet connection.';
+      return 'Network error while connecting to Firebase Authentication. Please check your internet connection and try again.';
     case 'auth/popup-closed-by-user':
       return 'Google sign-in popup was closed before completing authentication.';
     case 'auth/popup-blocked':
@@ -49,6 +66,10 @@ export function getReadableAuthError(error) {
         ? `Email/Password sign-in is disabled on Firebase project "${activeProjectId}". Open Firebase Console for project "${activeProjectId}" → Authentication → Sign-in method, enable Email/Password and click Save—or click "Continue with Google Workspace" above.`
         : 'Email/Password sign-in is not enabled in Firebase Console. Enable it under Authentication > Sign-in method, or use "Continue with Google Workspace" above.';
     }
+    case 'auth/profile-fetch-failed':
+    case 'unavailable':
+    case 'deadline-exceeded':
+      return error.message || 'Credentials were accepted, but the account database could not be reached. Please check your internet connection and try again.';
     case 'auth/unauthorized-admin':
     case 'auth/admin-rules-denied':
     case 'auth/admin-verification-unavailable':
@@ -61,6 +82,9 @@ export function getReadableAuthError(error) {
     case 'permission-denied':
       return 'Unauthorized role access: Permission denied by database security rules.';
     default:
+      if (msg.includes('client is offline') || msg.includes('network')) {
+        return 'Unable to reach Firebase services right now. Please check your connection and try again.';
+      }
       if (error.message && error.message.includes('Missing or insufficient permissions')) {
         return 'Unauthorized role access: Permission denied by database security rules.';
       }
@@ -174,17 +198,79 @@ export async function loginWithEmailPassword({ email, password }) {
 }
 
 /**
- * Sends a Firebase password reset email for an existing account
+ * Sends a Firebase password reset email for an existing account.
+ * Passes the app's /reset-password continue URL when available and falls back to
+ * Firebase's default handler if the current origin is not allowlisted as a continue URI.
  */
 export async function resetPasswordWithEmail(email) {
   assertFirebaseAuthReady();
   const normalizedEmail = normalizeEmail(email);
-  if (!normalizedEmail) {
-    const err = new Error('Please enter your email address first.');
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!normalizedEmail || !emailRegex.test(normalizedEmail)) {
+    const err = new Error('Please enter a valid registered email address.');
     err.code = 'auth/invalid-email';
     throw err;
   }
+
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  if (origin && /^https?:\/\//i.test(origin)) {
+    const actionCodeSettings = {
+      url: `${origin}/reset-password`,
+      handleCodeInApp: true,
+    };
+    try {
+      await sendPasswordResetEmail(auth, normalizedEmail, actionCodeSettings);
+      return { email: normalizedEmail, usedCustomContinueUrl: true };
+    } catch (error) {
+      if (
+        error?.code === 'auth/unauthorized-continue-uri' ||
+        error?.code === 'auth/invalid-continue-uri'
+      ) {
+        await sendPasswordResetEmail(auth, normalizedEmail);
+        return { email: normalizedEmail, usedCustomContinueUrl: false };
+      }
+      throw error;
+    }
+  }
+
   await sendPasswordResetEmail(auth, normalizedEmail);
+  return { email: normalizedEmail, usedCustomContinueUrl: false };
+}
+
+/**
+ * Verifies a Firebase password reset action code (oobCode) and returns the account email.
+ */
+export async function verifyPasswordResetToken(oobCode) {
+  assertFirebaseAuthReady();
+  const cleanCode = String(oobCode || '').trim();
+  if (!cleanCode) {
+    const err = new Error('Missing password reset token.');
+    err.code = 'auth/invalid-action-code';
+    throw err;
+  }
+  const email = await verifyPasswordResetCode(auth, cleanCode);
+  return normalizeEmail(email);
+}
+
+/**
+ * Completes password reset with a verified oobCode and new password.
+ * Firebase Auth hashes and updates the password and invalidates the token.
+ */
+export async function confirmPasswordResetWithCode(oobCode, newPassword) {
+  assertFirebaseAuthReady();
+  const cleanCode = String(oobCode || '').trim();
+  if (!cleanCode) {
+    const err = new Error('Missing password reset token.');
+    err.code = 'auth/invalid-action-code';
+    throw err;
+  }
+  if (!newPassword || newPassword.length < 6) {
+    const err = new Error('Password is too weak. Please use at least 6 characters.');
+    err.code = 'auth/weak-password';
+    throw err;
+  }
+  await confirmPasswordReset(auth, cleanCode, newPassword);
+  return true;
 }
 
 /**

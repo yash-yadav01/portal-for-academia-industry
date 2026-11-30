@@ -18,6 +18,8 @@ import {
   UserPlus,
   Lock,
   LogOut,
+  Mail,
+  ArrowLeft,
 } from 'lucide-react';
 import LoadingSpinner from '../components/LoadingSpinner';
 import BackgroundEffects from '../components/BackgroundEffects';
@@ -68,11 +70,12 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [selectedRole, setSelectedRole] = useState(ROLES.STUDENT);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [resetMessage, setResetMessage] = useState('');
+  const [resetEmailInput, setResetEmailInput] = useState('');
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -108,12 +111,18 @@ export default function LoginPage() {
     authorizationCode: '',
   });
 
-  // Sync optional ?role= query param for UI tab pre-selection only (never trusted for authorization)
+  // Sync optional ?role=, ?mode=forgot, or ?reset=success query params
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const queryRole = normalizeRole(params.get('role'));
     if (queryRole) {
       setSelectedRole(queryRole);
+    }
+    if (params.get('mode') === 'forgot') {
+      setAuthMode('forgot');
+    }
+    if (params.get('reset') === 'success') {
+      setResetMessage('Your password has been updated. Sign in below using your email and new password.');
     }
   }, [location.search]);
 
@@ -135,10 +144,14 @@ export default function LoginPage() {
   };
 
   const handleModeSwitch = (mode) => {
+    if (isSubmitting || isSendingReset) return;
     setAuthMode(mode);
     setError('');
     if (authError) clearAuthError();
     setResetMessage('');
+    if (mode === 'forgot') {
+      setResetEmailInput((prev) => prev || formData.email.trim());
+    }
   };
 
   const handleRoleTabClick = (role) => {
@@ -149,20 +162,35 @@ export default function LoginPage() {
     setResetMessage('');
   };
 
-  const handleForgotPassword = async () => {
+  const openForgotPasswordPanel = () => {
+    setError('');
+    if (authError) clearAuthError();
+    setResetMessage('');
+    setResetEmailInput(formData.email.trim());
+    setAuthMode('forgot');
+  };
+
+  const handleForgotPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (isSendingReset) return;
+
     setError('');
     setResetMessage('');
-    const trimmedEmail = formData.email.trim();
+    const trimmedEmail = resetEmailInput.trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
-      setError('Enter your registered email address above, then click "Forgot password?" to receive a reset link.');
+      setError('Please enter a valid registered email address to receive a password reset link.');
       return;
     }
 
     setIsSendingReset(true);
     try {
-      await sendPasswordReset(trimmedEmail);
-      setResetMessage(`Password reset email sent to ${trimmedEmail.toLowerCase()}. Check your inbox (and spam folder), then sign in with your new password.`);
+      const result = await sendPasswordReset(trimmedEmail);
+      const targetEmail = result?.email || trimmedEmail.toLowerCase();
+      setFormData((prev) => ({ ...prev, email: targetEmail }));
+      setResetMessage(
+        `If an Email/Password account is registered for ${targetEmail}, a password reset link has been sent. Check your inbox and spam folder. Note: Google-only accounts should use "Continue with Google Workspace" above.`
+      );
     } catch (err) {
       setError(getReadableAuthError(err));
     } finally {
@@ -220,6 +248,8 @@ export default function LoginPage() {
 
   const handleCredentialsSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     setError('');
     setResetMessage('');
 
@@ -261,8 +291,10 @@ export default function LoginPage() {
 
   // Existing Google Sign-In flow preserved
   const handleGoogleLogin = async () => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError('');
+    setResetMessage('');
     try {
       const user = await loginWithGoogle();
       if (user?.role) {
@@ -298,7 +330,7 @@ export default function LoginPage() {
     await handleRoleSelection(ROLES.INSTITUTION_ADMIN, googleAdminData);
   };
 
-  if (loading || isSubmitting) {
+  if (loading) {
     return <LoadingSpinner text="Authenticating Credentials & Role Permissions..." />;
   }
 
@@ -596,10 +628,16 @@ export default function LoginPage() {
                 S
               </div>
               <h2 style={{ fontSize: '1.45rem', marginBottom: '4px', color: 'var(--text-main)' }}>
-                {authMode === 'login' ? 'Sign In to Portal Hub' : 'Create Verified Account'}
+                {authMode === 'forgot'
+                  ? 'Reset Your Password'
+                  : authMode === 'login'
+                  ? 'Sign In to Portal Hub'
+                  : 'Create Verified Account'}
               </h2>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                {authMode === 'login'
+                {authMode === 'forgot'
+                  ? 'Enter your registered email address to receive a Firebase password reset link'
+                  : authMode === 'login'
                   ? 'Authenticate with your registered credentials or Google Workspace'
                   : `Register as ${activeRoleMeta.label} to access your role-specific dashboard`}
               </p>
@@ -645,6 +683,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={handleGoogleLogin}
+              disabled={isSubmitting || isSendingReset}
               className="btn btn-secondary"
               style={{
                 width: '100%',
@@ -660,58 +699,104 @@ export default function LoginPage() {
                 <path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/>
                 <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/>
               </svg>
-              Continue with Google Workspace
+              {isSubmitting && authMode === 'login' ? 'Connecting...' : 'Continue with Google Workspace'}
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', margin: '18px 0', gap: '12px' }}>
               <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>
-                Or Continue With Email
+                {authMode === 'forgot' ? 'Password Recovery' : 'Or Continue With Email'}
               </span>
               <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
             </div>
 
-            {/* Mode Switcher: Sign In vs Create Account */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '6px',
-              padding: '4px',
-              borderRadius: '10px',
-              backgroundColor: 'var(--bg-subtle)',
-              border: '1px solid var(--border-color)',
-              marginBottom: '14px'
-            }}>
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('login')}
-                className={`btn btn-sm ${authMode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
-              >
-                <LogIn size={15} /> Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('register')}
-                className={`btn btn-sm ${authMode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
-              >
-                <UserPlus size={15} /> Register
-              </button>
-            </div>
+            {authMode === 'forgot' ? (
+              <form onSubmit={handleForgotPasswordSubmit} noValidate>
+                <div className="form-group" style={{ marginBottom: '14px' }}>
+                  <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '5px' }}>
+                    Registered Email Address *
+                  </label>
+                  <input
+                    type="email"
+                    name="resetEmail"
+                    autoComplete="email"
+                    className="form-input"
+                    placeholder="you@institution.edu"
+                    value={resetEmailInput}
+                    onChange={(e) => {
+                      setResetEmailInput(e.target.value);
+                      if (error) setError('');
+                      if (resetMessage) setResetMessage('');
+                    }}
+                    disabled={isSendingReset}
+                    required
+                  />
+                </div>
 
-            {/* 3 Role Options */}
-            <div style={{ marginBottom: '16px', position: 'relative', zIndex: 2 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <label className="form-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 0 }}>
-                  Select Role
-                </label>
-                {authMode === 'login' && (
-                  <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>
-                    Auto-routes to your registered role
-                  </span>
-                )}
-              </div>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  style={{ width: '100%', padding: '12px', fontSize: '0.94rem', borderRadius: '12px' }}
+                  disabled={isSendingReset}
+                >
+                  <Mail size={17} /> {isSendingReset ? 'Sending Reset Link...' : 'Send Password Reset Link'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleModeSwitch('login')}
+                  disabled={isSendingReset}
+                  className="btn btn-secondary"
+                  style={{ width: '100%', marginTop: '10px', padding: '10px', borderRadius: '12px' }}
+                >
+                  <ArrowLeft size={15} /> Back to Sign In
+                </button>
+              </form>
+            ) : (
+              <>
+                {/* Mode Switcher: Sign In vs Create Account */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '6px',
+                  padding: '4px',
+                  borderRadius: '10px',
+                  backgroundColor: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-color)',
+                  marginBottom: '14px'
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('login')}
+                    disabled={isSubmitting}
+                    className={`btn btn-sm ${authMode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
+                  >
+                    <LogIn size={15} /> Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('register')}
+                    disabled={isSubmitting}
+                    className={`btn btn-sm ${authMode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ border: 'none', borderRadius: '8px', padding: '8px 10px' }}
+                  >
+                    <UserPlus size={15} /> Register
+                  </button>
+                </div>
+
+                {/* 3 Role Options */}
+                <div style={{ marginBottom: '16px', position: 'relative', zIndex: 2 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                    <label className="form-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 0 }}>
+                      Select Role
+                    </label>
+                    {authMode === 'login' && (
+                      <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>
+                        Auto-routes to your registered role
+                      </span>
+                    )}
+                  </div>
               <div
                 role="group"
                 aria-label="Select Role"
@@ -820,8 +905,8 @@ export default function LoginPage() {
                   {authMode === 'login' && (
                     <button
                       type="button"
-                      onClick={handleForgotPassword}
-                      disabled={isSendingReset}
+                      onClick={openForgotPasswordPanel}
+                      disabled={isSubmitting || isSendingReset}
                       style={{
                         background: 'transparent',
                         border: 'none',
@@ -829,10 +914,10 @@ export default function LoginPage() {
                         color: 'var(--primary)',
                         fontSize: '0.76rem',
                         fontWeight: 600,
-                        cursor: isSendingReset ? 'wait' : 'pointer',
+                        cursor: isSubmitting ? 'not-allowed' : 'pointer',
                       }}
                     >
-                      {isSendingReset ? 'Sending reset...' : 'Forgot password?'}
+                      Forgot password?
                     </button>
                   )}
                 </div>
@@ -1115,15 +1200,17 @@ export default function LoginPage() {
               >
                 {authMode === 'login' ? (
                   <>
-                    <LogIn size={17} /> Sign In as {activeRoleMeta.label}
+                    <LogIn size={17} /> {isSubmitting ? 'Signing In...' : `Sign In as ${activeRoleMeta.label}`}
                   </>
                 ) : (
                   <>
-                    <UserPlus size={17} /> Create {activeRoleMeta.label} Account
+                    <UserPlus size={17} /> {isSubmitting ? 'Creating Account...' : `Create ${activeRoleMeta.label} Account`}
                   </>
                 )}
               </button>
             </form>
+              </>
+            )}
 
             {/* Config & Security Telemetry Notice */}
             <div style={{
