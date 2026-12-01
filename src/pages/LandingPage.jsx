@@ -26,6 +26,7 @@ import HeroEcosystem3D from '../components/HeroEcosystem3D';
 import TiltCard from '../components/TiltCard';
 import BackgroundEffects from '../components/BackgroundEffects';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 export default function LandingPage() {
   const { isAuthenticated, userRole } = useAuth();
@@ -80,22 +81,7 @@ export default function LandingPage() {
         boxSizing: 'border-box'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{
-            width: '84px',
-            height: '42px',
-            borderRadius: '10px',
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 0 20px var(--primary-glow)',
-            border: '1px solid var(--border-glow)',
-            background: '#000000',
-            padding: '2px 4px',
-            flexShrink: 0
-          }}>
-            <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          </div>
+          <BrandLogo size="md" />
           <div>
             <div style={{
               fontSize: '1.1rem',
@@ -172,9 +158,7 @@ export default function LandingPage() {
       <div className={`mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="mobile-nav-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ width: '64px', height: '32px', borderRadius: '8px', overflow: 'hidden', background: '#000000', border: '1px solid var(--border-glow)', padding: '2px', flexShrink: 0 }}>
-              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            </div>
+            <BrandLogo size="sm" />
             <span style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>SkillBridge-Ai</span>
           </div>
           <button
@@ -294,7 +278,7 @@ export default function LandingPage() {
               WebkitTextFillColor: 'transparent',
               textShadow: '0 0 35px var(--primary-glow)'
             }}>
-              Intelligent 3D Skill Mapping
+              Intelligent AI Skill Mapping
             </span>
           </h1>
 

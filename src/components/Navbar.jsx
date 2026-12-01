@@ -32,6 +32,7 @@ import {
   Award,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
+import BrandLogo from './BrandLogo';
 import { sanitizeSafeUrl } from '../utils/urlValidation';
 
 export default function Navbar() {
@@ -147,23 +148,8 @@ export default function Navbar() {
       <header className="top-navbar">
         {/* Brand Identity */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none' }}>
-            <div style={{
-              width: '80px',
-              height: '40px',
-              borderRadius: '10px',
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 16px var(--primary-glow)',
-              border: '1px solid var(--border-glow)',
-              background: '#000000',
-              padding: '2px 4px',
-              flexShrink: 0
-            }}>
-              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            </div>
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
+            <BrandLogo size="md" />
             <div>
               <div style={{
                 fontSize: '1.05rem',
@@ -377,21 +363,7 @@ export default function Navbar() {
       <div className={`mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}>
         <div className="mobile-nav-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '64px',
-              height: '32px',
-              borderRadius: '8px',
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 12px var(--primary-glow)',
-              border: '1px solid var(--border-glow)',
-              background: '#000000',
-              padding: '2px'
-            }}>
-              <img src="/assets/aistudio/SkillBridge__Bridging_Academia_and_Industry_dc6477dc.png" alt="SkillBridge-Ai" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            </div>
+            <BrandLogo size="sm" />
             <div>
               <div style={{ fontSize: '0.95rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-main)' }}>
                 SkillBridge-Ai

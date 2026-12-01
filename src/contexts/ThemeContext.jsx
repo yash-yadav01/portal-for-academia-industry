@@ -22,6 +22,17 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-theme', theme);
     document.body.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
+
+    const activeLogo =
+      theme === 'dark'
+        ? '/assets/aistudio/Gemini_Generated_Image__1__ae82a9ce.jpeg'
+        : '/assets/aistudio/Gemini_Generated_Image_34abd281.jpeg';
+    const iconLink = document.querySelector('link[rel="icon"]');
+    if (iconLink) iconLink.setAttribute('href', activeLogo);
+    const touchLink = document.querySelector('link[rel="apple-touch-icon"]');
+    if (touchLink) touchLink.setAttribute('href', activeLogo);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', theme === 'dark' ? '#060709' : '#ffffff');
   }, [theme]);
 
   const toggleTheme = () => {
